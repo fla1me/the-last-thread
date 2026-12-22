@@ -233,10 +233,10 @@ export class PlayerController {
       addWoolFuzzShells(this.ropeMesh, {
         color: '#cc2820',
         rimColor: '#ffd478',
-        length: 0.044,
+        length: 0.015,
         layers: 3,
-        density: 1.0,
-        opacity: 0.75,
+        density: 1.35,
+        opacity: 0.65,
         colorChannel: 'always',
       });
     }

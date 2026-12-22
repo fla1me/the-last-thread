@@ -416,37 +416,37 @@ export class MechanicsManager {
     this.fxGroup.name = 'MechanicsFX';
 
     this.crimsonYarnMat = new THREE.MeshStandardMaterial({
-      color: '#b41e1a',
-      emissive: '#e63322',
-      emissiveIntensity: 1.25,
-      roughness: 0.78,
+      color: '#c41e1e',
+      emissive: '#ff3a26',
+      emissiveIntensity: 1.45,
+      roughness: 0.62,
       metalness: 0.0,
     });
 
     this.goldYarnMat = new THREE.MeshStandardMaterial({
-      color: '#ffd670',
+      color: '#ffd978',
       emissive: '#ffbe42',
-      emissiveIntensity: 1.75,
-      roughness: 0.45,
-      metalness: 0.1,
+      emissiveIntensity: 1.85,
+      roughness: 0.38,
+      metalness: 0.12,
     });
 
     this.unravelYarnMat = new THREE.MeshStandardMaterial({
-      color: '#e8d7be',
-      emissive: '#d95443',
-      emissiveIntensity: 0.45,
-      roughness: 0.85,
+      color: '#ead9c0',
+      emissive: '#df5948',
+      emissiveIntensity: 0.42,
+      roughness: 0.78,
       metalness: 0.0,
     });
 
     this.stitchRibbon = new DynamicYarnRibbon(this.crimsonYarnMat, TUBE_SEGMENTS, TUBE_RADIAL);
     addWoolFuzzShells(this.stitchRibbon.mesh, {
-      color: '#c4241e',
-      rimColor: '#ffd47a',
-      length: 0.056,
-      layers: 4,
-      density: 1.15,
-      opacity: 0.84,
+      color: '#c8241e',
+      rimColor: '#ffd985',
+      length: 0.015,
+      layers: 3,
+      density: 1.0,
+      opacity: 0.65,
       colorChannel: 'always',
     });
 
@@ -454,11 +454,11 @@ export class MechanicsManager {
     this.unravelRibbon = new DynamicYarnRibbon(this.unravelYarnMat, TUBE_SEGMENTS, TUBE_RADIAL);
     addWoolFuzzShells(this.unravelRibbon.mesh, {
       color: '#ebd9be',
-      rimColor: '#ffd47a',
-      length: 0.052,
-      layers: 3,
-      density: 1.0,
-      opacity: 0.72,
+      rimColor: '#ffd985',
+      length: 0.014,
+      layers: 2,
+      density: 0.9,
+      opacity: 0.55,
       colorChannel: 'always',
     });
     this.fxGroup.add(this.stitchRibbon.mesh, this.goldStitchRibbon.mesh, this.unravelRibbon.mesh);
@@ -799,8 +799,8 @@ export class MechanicsManager {
     }
 
     const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.45);
-    // Thick fuzzy braided crimson yarn cord matching Stitch's tactile wool aesthetic
-    this.stitchRibbon.updateFromCurve(curve, 0.042, this.elapsed, false);
+    // Sleek, bright crimson-gold braided yarn cord with subtle velvet backlit fuzz
+    this.stitchRibbon.updateFromCurve(curve, 0.031, this.elapsed, false);
 
     // Delicate intertwined golden shimmer thread braiding around the ruby yarn
     const goldPts: THREE.Vector3[] = [];
@@ -809,14 +809,14 @@ export class MechanicsManager {
       const f = i / samples;
       const p = curve.getPoint(f);
       const ang = f * Math.PI * 10 - this.elapsed * 9;
-      const off = 0.052 * Math.sin(f * Math.PI);
+      const off = 0.038 * Math.sin(f * Math.PI);
       p.x += Math.cos(ang) * off;
       p.y += Math.sin(ang) * off;
       p.z += Math.sin(ang * 0.7) * off * 0.6;
       goldPts.push(p);
     }
     const goldCurve = new THREE.CatmullRomCurve3(goldPts);
-    this.goldStitchRibbon.updateFromCurve(goldCurve, 0.012, this.elapsed * 1.4, true);
+    this.goldStitchRibbon.updateFromCurve(goldCurve, 0.010, this.elapsed * 1.4, true);
     return head;
   }
 

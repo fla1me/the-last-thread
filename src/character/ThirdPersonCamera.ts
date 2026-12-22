@@ -465,33 +465,33 @@ export class ThirdPersonCamera {
 
   private updateMenuCamera(dt: number, terrain: TerrainQuery): void {
     this.menuElapsed += dt;
-    // Iconic golden-hour diorama framing matching reference composition:
-    // Stitch stands heroically in the right third (~66% from left) with his billowing
-    // split red scarf flying right & thick fuzzy trailing yarn sweeping across the foreground
-    // moss toward bottom-left, while the left side stays open for THE LAST THREAD title
-    // and the center frames the misty suspension bridge, waterfall & sunlit Great Tree!
+    // Reference-faithful golden-hour diorama framing:
+    // Slightly lower & to Stitch's rear-left so Stitch stands heroically in the right third
+    // on the sloping mossy overlook, looking slightly left-forward across the visible misty
+    // canyon gorge, sagging suspension bridge, and cascading waterfall directly toward the
+    // glowing sunset Great Tree & misty snow-capped alpine range!
     const anchorGroundY = terrain.getHeightAt(this.menuAnchor.x, this.menuAnchor.z);
-    const sway = Math.sin(this.menuElapsed * 0.22) * 0.24;
-    const camX = this.menuAnchor.x - 1.38 + sway;
-    const camZ = this.menuAnchor.z + 3.45 + Math.cos(this.menuElapsed * 0.16) * 0.18;
+    const sway = Math.sin(this.menuElapsed * 0.2) * 0.22;
+    const camX = this.menuAnchor.x - 1.48 + sway;
+    const camZ = this.menuAnchor.z + 3.25 + Math.cos(this.menuElapsed * 0.15) * 0.16;
     const camGroundY = terrain.getHeightAt(camX, camZ);
     const camY = Math.max(
-      anchorGroundY + 1.24 + Math.sin(this.menuElapsed * 0.26) * 0.09,
-      camGroundY + 0.92,
+      anchorGroundY + 1.08 + Math.sin(this.menuElapsed * 0.24) * 0.07,
+      camGroundY + 0.82,
     );
 
     this.currentPos.set(camX, camY, camZ);
-    // Look across the gorge past Stitch's left shoulder straight at the suspension bridge & Great Tree!
+    // Aim across the misty gorge + sagging suspension bridge + waterfall toward the sunlit Great Tree
     this.currentLookAt.set(
-      this.menuAnchor.x - 1.28 + sway * 0.2,
-      anchorGroundY + 1.55 + Math.sin(this.menuElapsed * 0.18) * 0.08,
-      this.menuAnchor.z - 22.0,
+      this.menuAnchor.x - 1.55 + sway * 0.2,
+      anchorGroundY + 1.32 + Math.sin(this.menuElapsed * 0.16) * 0.06,
+      this.menuAnchor.z - 26.0,
     );
 
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLookAt);
 
-    const menuFov = 50;
+    const menuFov = 48;
     if (Math.abs(this.camera.fov - menuFov) > 0.02) {
       this.currentFov = damp(this.currentFov, menuFov, 4, dt);
       this.camera.fov = this.currentFov;

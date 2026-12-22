@@ -109,9 +109,9 @@ async function main() {
     // 04: Valley Bridge Mid-Stitching (dynamic from valley_bridge pos)
     const vb = startSt.stitchables.find((s) => s.id === 'valley_bridge');
     const vbx = vb ? vb.pos[0] : 0;
-    const vby = vb ? vb.pos[1] : 10.5;
-    const vbz = vb ? vb.pos[2] : 81.85;
-    ab('eval', `window.__TLT__.releaseCamera(); window.__TLT__.teleport(${vbx}, ${vby + 1.5}, ${vbz + 8.5}); window.__TLT__.lookAt(${vbx}, ${vby}, ${vbz});`);
+    const vby = vb ? vb.pos[1] : 11.5;
+    const vbz = vb ? vb.pos[2] : 80.0;
+    ab('eval', `window.__TLT__.releaseCamera(); window.__TLT__.teleport(${vbx + 4.5}, ${vby + 1.8}, ${vbz + 8.5}); window.__TLT__.lookAt(${vbx}, ${vby}, ${vbz});`);
     await sleep(450);
     const stitchStarted = evalJson("window.__TLT__.stitchById('valley_bridge', false)");
     report.checks.valleyBridgeStitchStarted = stitchStarted;
@@ -122,7 +122,7 @@ async function main() {
     await sleep(2500);
     const afterBridge = evalJson('window.__TLT__.getState()');
     report.checks.valleyBridgeRestored = afterBridge.restoredIds.includes('valley_bridge');
-    ab('eval', `window.__TLT__.setCameraPose([${vbx + 12.5}, ${vby + 5.8}, ${vbz + 15.5}], [${vbx - 4.0}, ${vby - 1.2}, ${vbz - 1.5}])`);
+    ab('eval', `window.__TLT__.setCameraPose([14.5, 18.2, 95.5], [-4.5, 8.8, 74.5])`);
     await sleep(500);
     report.shots.push(shot('05_valley_bridge_restored'));
 

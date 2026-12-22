@@ -10,14 +10,14 @@ import {
 export type ColorChannelInput = ColorChannel | number | 'multi' | 'always';
 
 /**
- * Global shared uniforms updated every frame and bound into all textile
- * MeshPhysicalMaterials, Wool Fuzz Shells, and custom YarnShaders.
+ * Global shared uniforms bound into ALL textile MeshPhysicalMaterials,
+ * Wool Fuzz Shells, Lacy Foliage, Grass, Rivers, Mist, and Sky Dome.
  */
 export const colorWaveUniforms = {
   uTime: { value: 0 },
   uColorOrigins: {
     value: [
-      new THREE.Vector3(0, 6, 98),   // 0 = red (Colorless Valley)
+      new THREE.Vector3(0, 11, 98),  // 0 = red (Colorless Valley)
       new THREE.Vector3(-76, 8, 12), // 1 = green (Emerald Forest)
       new THREE.Vector3(78, 8, 18),  // 2 = blue (Azure Coast)
       new THREE.Vector3(0, 10, 12),  // 3 = yellow (Amber Village)
@@ -27,10 +27,39 @@ export const colorWaveUniforms = {
   uWindStrength: { value: 1.0 },
   uMicrofiberIntensity: { value: 1.0 },
   uPlayerPos: { value: new THREE.Vector3(0, 0, 98) },
-  // Golden-hour sunset sun direction (behind-right of Great Tree) synced from Lighting.ts
+  // Golden-hour sunset sun direction (behind-right of Great Tree)
   uSunDir: { value: new THREE.Vector3(0.32, 0.24, -0.92).normalize() },
-  uSunColor: { value: new THREE.Color('#ffbe66') },
+  uSunColor: { value: new THREE.Color('#ffd08a') },
+  // Height-based Valley Mist + Sun-Inscattering Aerial Perspective uniforms
+  uFogColor: { value: new THREE.Color('#7a8ea8') },        // Cool misty slate-blue away from sun
+  uSunFogColor: { value: new THREE.Color('#f4b87a') },     // Warm hazy peach-gold toward sun
+  uMistColor: { value: new THREE.Color('#cad4e6') },       // Luminous cream-lavender canyon mist
+  uMistHeight: { value: 9.8 },                             // Canyon/valley trough ceiling (y < ~10m)
+  uMistDensity: { value: 0.48 },                           // Soft glowing mist fill in troughs
+  uAerialDensity: { value: 0.0046 },                       // Distance aerial perspective curve
 };
+
+export interface AtmosphericFogOptions {
+  fogColor?: THREE.ColorRepresentation;
+  sunFogColor?: THREE.ColorRepresentation;
+  mistColor?: THREE.ColorRepresentation;
+  mistHeight?: number;
+  mistDensity?: number;
+  aerialDensity?: number;
+}
+
+/**
+ * Syncs custom height-based valley mist & directional Mie sun-inscattering fog
+ * across every world textile material and custom shader.
+ */
+export function syncAtmosphericFogUniforms(options: AtmosphericFogOptions): void {
+  if (options.fogColor !== undefined) colorWaveUniforms.uFogColor.value.set(options.fogColor);
+  if (options.sunFogColor !== undefined) colorWaveUniforms.uSunFogColor.value.set(options.sunFogColor);
+  if (options.mistColor !== undefined) colorWaveUniforms.uMistColor.value.set(options.mistColor);
+  if (options.mistHeight !== undefined) colorWaveUniforms.uMistHeight.value = options.mistHeight;
+  if (options.mistDensity !== undefined) colorWaveUniforms.uMistDensity.value = options.mistDensity;
+  if (options.aerialDensity !== undefined) colorWaveUniforms.uAerialDensity.value = options.aerialDensity;
+}
 
 export function resolveColorChannel(channel?: ColorChannelInput): number {
   if (channel === undefined || channel === 'always') return -1;
@@ -38,6 +67,52 @@ export function resolveColorChannel(channel?: ColorChannelInput): number {
   if (typeof channel === 'number') return channel;
   return COLOR_CHANNEL_INDEX[channel];
 }
+
+/**
+ * Reusable GLSL function for true cinema-grade Height-Based Valley Mist +
+ * Directional Sun Mie Inscattering Aerial Perspective (shared across all materials).
+ */
+export const TLT_ATMOSPHERIC_FOG_GLSL = /* glsl */ `
+vec3 tltApplyAtmosphericFog(
+  vec3 col,
+  vec3 worldPos,
+  vec3 camPos,
+  vec3 sunDir,
+  vec3 coolFogCol,
+  vec3 warmFogCol,
+  vec3 mistCol,
+  float mistHeight,
+  float mistDensity,
+  float aerialDensity,
+  float time
+) {
+  vec3 toFrag = worldPos - camPos;
+  float dist = length(toFrag);
+  vec3 viewDir = dist > 0.001 ? toFrag / dist : vec3(0.0, 0.0, -1.0);
+  float sunAlign = clamp(dot(viewDir, normalize(sunDir)), 0.0, 1.0);
+  float miePhase = pow(sunAlign, 3.2);
+
+  // 1. Directional distance aerial perspective: cool misty slate-blue away from sun -> warm peach-gold toward sun!
+  float effDist = max(0.0, dist - 14.0);
+  float aerialFactor = 1.0 - exp(-effDist * aerialDensity);
+  // Subtle altitude thinning so sky-kissing peaks stay regal while veiled in blue-lavender distance haze
+  float heightThin = exp(-max(0.0, worldPos.y - 12.0) * 0.011);
+  float distFogAmt = clamp(aerialFactor * (0.48 + 0.52 * heightThin), 0.0, 0.88);
+  vec3 aerialColor = mix(coolFogCol, warmFogCol, miePhase * 0.82);
+
+  // 2. Height-based canyon/valley trough mist (y < mistHeight fills gorges with luminous cream-lavender mist!)
+  float belowMist = clamp((mistHeight - worldPos.y) / max(3.0, mistHeight * 0.85), 0.0, 1.0);
+  float mistSwell = belowMist * belowMist * (3.0 - 2.0 * belowMist);
+  float wispMod = 0.84 + 0.16 * sin(worldPos.x * 0.075 + time * 0.22) * cos(worldPos.z * 0.065 - time * 0.16);
+  float mistDistRamp = smoothstep(5.0, 42.0, dist);
+  float valleyMistAmt = clamp(mistSwell * mistDistRamp * mistDensity * wispMod, 0.0, 0.84);
+  vec3 valleyMistCol = mix(mistCol, warmFogCol * 1.08, miePhase * 0.55);
+
+  vec3 res = mix(col, valleyMistCol, valleyMistAmt);
+  res = mix(res, aerialColor, distFogAmt);
+  return res;
+}
+`;
 
 export interface TextileMaterialOptions {
   color?: THREE.ColorRepresentation;
@@ -73,10 +148,10 @@ const CHANNEL_RING_TINTS = [
 
 /**
  * Patches MeshPhysicalMaterial with:
- * 1. Spatial Color Restoration Wave (moody slate-oatmeal wool -> lush dyed yarn + glowing woven ring)
- * 2. Golden-hour sunset directional backlit wool microfiber Fresnel rim
- * 3. Optional macro world-space moss/heather tonal modulation (zero terrain tiling repetition)
- * 4. Optional warm amber embroidered cottage window glow
+ * 1. Spatial Color Restoration Wave (poetic frosted silver-blue & twilight-slate wool -> rich dyed yarn)
+ * 2. Golden-hour backlit wool microfiber Fresnel rim-light
+ * 3. True Height-Based Valley Mist + Directional Sun-Inscattering Aerial Perspective Fog
+ * 4. Optional macro world-space velvety moss breakup on terrain (zero tiling grids or mud!)
  */
 function attachTextileShaderHook(
   material: THREE.MeshPhysicalMaterial,
@@ -91,7 +166,7 @@ function attachTextileShaderHook(
       ? CHANNEL_RING_TINTS[channelNum].clone()
       : new THREE.Color('#ffe08c');
 
-  const cacheKey = `tlt_textile_v2_ch${channelNum}_win${isEmissiveWindow ? 1 : 0}_mb${macroBreakup ? 1 : 0}`;
+  const cacheKey = `tlt_textile_v3_ch${channelNum}_win${isEmissiveWindow ? 1 : 0}_mb${macroBreakup ? 1 : 0}`;
   material.customProgramCacheKey = () => cacheKey;
 
   material.onBeforeCompile = (shader) => {
@@ -101,6 +176,12 @@ function attachTextileShaderHook(
     shader.uniforms.uMicrofiberIntensity = colorWaveUniforms.uMicrofiberIntensity;
     shader.uniforms.uSunDir = colorWaveUniforms.uSunDir;
     shader.uniforms.uSunColor = colorWaveUniforms.uSunColor;
+    shader.uniforms.uTltFogColor = colorWaveUniforms.uFogColor;
+    shader.uniforms.uTltSunFogColor = colorWaveUniforms.uSunFogColor;
+    shader.uniforms.uTltMistColor = colorWaveUniforms.uMistColor;
+    shader.uniforms.uTltMistHeight = colorWaveUniforms.uMistHeight;
+    shader.uniforms.uTltMistDensity = colorWaveUniforms.uMistDensity;
+    shader.uniforms.uTltAerialDensity = colorWaveUniforms.uAerialDensity;
     shader.uniforms.uColorChannel = { value: channelNum };
     shader.uniforms.uFuzzStrength = { value: fuzzStrength };
     shader.uniforms.uEmissiveWindow = { value: isEmissiveWindow ? 1.0 : 0.0 };
@@ -144,6 +225,12 @@ uniform float uColorRadii[4];
 uniform float uMicrofiberIntensity;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
+uniform vec3 uTltFogColor;
+uniform vec3 uTltSunFogColor;
+uniform vec3 uTltMistColor;
+uniform float uTltMistHeight;
+uniform float uTltMistDensity;
+uniform float uTltAerialDensity;
 uniform float uColorChannel;
 uniform float uFuzzStrength;
 uniform float uEmissiveWindow;
@@ -166,7 +253,9 @@ float tltNoise2D( vec2 p ) {
     mix( tltHash21( i + vec2( 0.0, 1.0 ) ), tltHash21( i + vec2( 1.0, 1.0 ) ), u.x ),
     u.y
   );
-}`
+}
+
+${TLT_ATMOSPHERIC_FOG_GLSL}`
       )
       .replace(
         '#include <color_fragment>',
@@ -224,41 +313,46 @@ vec3 tltRingColor = uWaveRingTint;
     }
   }
 
-  // Organic multi-scale world-space heather/moss breakup on terrain (zero tiling grids!)
-  float tltGreenMask = 0.0;
+  // Soft organic dual-scale rotated world-space heather/moss breakup on terrain (zero tiling grids!)
   if ( uMacroBreakup > 0.5 ) {
-    float macro1 = tltNoise2D( vTltWorldPos.xz * 0.045 );
-    float macro2 = tltNoise2D( vTltWorldPos.xz * 0.14 + vec2( 7.3, -4.1 ) );
-    float patchShade = 0.90 + 0.22 * macro1 + 0.10 * ( macro2 - 0.5 );
-    // Cool spruce-moss shadows in hollows -> sunlit golden-olive moss on crests
-    vec3 mossShift = mix( vec3( 0.84, 1.05, 0.88 ), vec3( 1.00, 1.14, 0.78 ), macro1 );
-    diffuseColor.rgb *= patchShade * mossShift;
+    float macro1 = tltNoise2D( vTltWorldPos.xz * 0.038 );
+    // Rotated secondary noise breaks up any UV axis alignment completely
+    vec2 rotXZ = mat2( 0.80, -0.60, 0.60, 0.80 ) * vTltWorldPos.xz;
+    float macro2 = tltNoise2D( rotXZ * 0.14 + vec2( 7.3, -4.1 ) );
+    float microWool = tltNoise2D( rotXZ * 0.85 - vec2( 2.1, 5.7 ) );
+    float dapple = 0.88 + 0.18 * macro1 + 0.09 * ( macro2 - 0.5 ) + 0.05 * ( microWool - 0.5 );
+    vec3 mossShift = mix( vec3( 0.86, 1.03, 0.92 ), vec3( 1.02, 1.10, 0.80 ), macro1 );
+    diffuseColor.rgb *= dapple * mossShift;
 
-    // Evaluate Green channel wave specifically so restored Emerald Forest & meadows glow lush velvety moss-green
-    float gRad = uColorRadii[1];
-    if ( gRad > 0.05 ) {
-      vec3 gd = vTltWorldPos - uColorOrigins[1];
-      float gDist = length( vec3( gd.x, gd.y * 0.42, gd.z ) ) + edgeNoise;
-      tltGreenMask = 1.0 - smoothstep( gRad - 3.6, gRad + 2.6, gDist );
-    }
-    // Isolate grassy/mossy wool ground (g > r and g > b) while preserving tan paths, grey cliff stone, & alpine snow
-    float greenOverRed = smoothstep( 0.003, 0.032, diffuseColor.g - diffuseColor.r * 1.02 );
+    // Enhance mossy-olive greens softly while keeping tan paths, cliff stone, and snow pure
+    float greenOverRed = smoothstep( 0.003, 0.030, diffuseColor.g - diffuseColor.r * 1.02 );
     float greenOverBlue = smoothstep( 0.002, 0.025, diffuseColor.g - diffuseColor.b * 1.04 );
-    float notSnow = 1.0 - smoothstep( 0.30, 0.48, dot( diffuseColor.rgb, vec3( 0.333 ) ) );
-    float mossLiftAmt = clamp( ( 0.65 + 0.35 * tltGreenMask ) * greenOverRed * greenOverBlue * notSnow, 0.0, 1.0 );
-    // Linear-space velvety mossy-olive wool (#4d6b2d -> #74943e highlights)
-    vec3 oliveMossWool = mix( vec3( 0.082, 0.175, 0.036 ), vec3( 0.195, 0.315, 0.068 ), macro1 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, max( diffuseColor.rgb * vec3( 0.95, 1.45, 0.86 ), oliveMossWool ), mossLiftAmt * 0.85 );
+    float notSnow = 1.0 - smoothstep( 0.32, 0.50, dot( diffuseColor.rgb, vec3( 0.333 ) ) );
+    float mossAmt = clamp( greenOverRed * greenOverBlue * notSnow, 0.0, 1.0 );
+    vec3 oliveMoss = mix( vec3( 0.078, 0.162, 0.038 ), vec3( 0.185, 0.295, 0.068 ), macro1 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, max( diffuseColor.rgb * vec3( 0.94, 1.32, 0.88 ), oliveMoss ), mossAmt * 0.72 );
   }
 
-  // Moody cool slate-oatmeal heather wool (linear space) before color restoration
+  // Poetic cool frosted silver-blue & twilight-slate wool when unrestored (GRIS/Journey aesthetic — NEVER muddy brown!)
   float luma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-  float percLuma = pow( clamp( luma, 0.0, 1.0 ), 0.60 );
-  vec3 slateOatmeal = mix( vec3( 0.085, 0.098, 0.112 ), vec3( 0.38, 0.37, 0.35 ), clamp( percLuma * 0.92 + 0.06, 0.0, 1.0 ) );
-  // Deeply dyed wool richness when restored (keep terrain luminous olive-moss, never dark mud brown)
-  float gammaRich = uMacroBreakup > 0.5 ? 1.02 : 1.10;
-  vec3 richRestored = pow( max( diffuseColor.rgb, vec3( 0.0001 ) ), vec3( gammaRich ) );
-  diffuseColor.rgb = mix( slateOatmeal, richRestored, tltWaveMask );
+  float percLuma = pow( clamp( luma, 0.0, 1.0 ), 0.58 );
+  vec3 twilightSlate = vec3( 0.075, 0.105, 0.148 );
+  vec3 frostedSilver = vec3( 0.42, 0.47, 0.54 );
+  vec3 snowHint = vec3( 0.78, 0.83, 0.90 );
+  vec3 coolFrostWool = mix( twilightSlate, frostedSilver, clamp( percLuma * 0.95 + 0.05, 0.0, 1.0 ) );
+  coolFrostWool = mix( coolFrostWool, snowHint, smoothstep( 0.52, 0.82, percLuma ) );
+
+  vec3 richRestored = pow( max( diffuseColor.rgb, vec3( 0.0001 ) ), vec3( uMacroBreakup > 0.5 ? 1.02 : 1.06 ) );
+  diffuseColor.rgb = mix( coolFrostWool, richRestored, tltWaveMask );
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if ( uMacroBreakup > 0.5 ) {
+  vec2 rRot = mat2( 0.80, -0.60, 0.60, 0.80 ) * vTltWorldPos.xz;
+  float rNoise = tltNoise2D( rRot * 0.18 ) * 0.6 + tltNoise2D( rRot * 0.72 ) * 0.4;
+  roughnessFactor = clamp( roughnessFactor + ( rNoise - 0.5 ) * 0.12, 0.84, 0.99 );
 }`
       )
       .replace(
@@ -270,7 +364,7 @@ if ( tltWaveRing > 0.001 ) {
 }
 if ( uEmissiveWindow > 0.5 ) {
   float flicker = 0.93 + 0.07 * sin( uTime * 2.9 + vTltWorldPos.x * 1.6 + vTltWorldPos.z * 1.4 );
-  totalEmissiveRadiance += uWindowGlowColor * ( 0.06 + 1.60 * tltWaveMask * flicker );
+  totalEmissiveRadiance += uWindowGlowColor * ( 0.08 + 1.65 * tltWaveMask * flicker );
 }`
       )
       .replace(
@@ -279,22 +373,36 @@ if ( uEmissiveWindow > 0.5 ) {
   // Golden-hour sunset backlit wool microfiber rim!
   vec3 tltViewDir = normalize( vViewPosition );
   float tltNdotV = clamp( dot( normalize( normal ), tltViewDir ), 0.0, 1.0 );
-  float tltFresnel = pow( 1.0 - tltNdotV, 3.2 );
+  float tltFresnel = pow( 1.0 - tltNdotV, 3.0 );
   float tltCamDist = length( vViewPosition );
-  float tltDistFade = smoothstep( 155.0, 6.0, tltCamDist );
+  float tltDistFade = smoothstep( 165.0, 5.0, tltCamDist );
 
-  // Directional sunset backlight: silhouettes facing the low sun ignite with warm golden wool fuzz!
   vec3 tltWorldV = normalize( cameraPosition - vTltWorldPos );
-  float tltSunBack = pow( clamp( dot( -tltWorldV, uSunDir ) * 0.5 + 0.5, 0.0, 1.0 ), 2.2 );
+  float tltSunBack = pow( clamp( dot( -tltWorldV, uSunDir ) * 0.5 + 0.5, 0.0, 1.0 ), 2.0 );
   float tltUpCatch = clamp( normalize( vTltWorldNormal ).y * 0.45 + 0.55, 0.15, 1.0 );
-  float tltMicro = 0.72 + 0.28 * tltNoise2D( vTltWorldPos.xz * 9.5 + vTltWorldPos.y * 7.0 );
+  float tltMicro = 0.78 + 0.22 * tltNoise2D( vTltWorldPos.xz * 10.5 + vTltWorldPos.y * 8.0 );
 
-  vec3 tltWarmRim = mix( diffuseColor.rgb * 1.1 + vec3( 0.18, 0.12, 0.06 ), uSunColor * 1.25, 0.58 );
-  vec3 tltCoolRim = vec3( 0.20, 0.28, 0.36 );
-  vec3 tltFuzzTint = mix( tltCoolRim, tltWarmRim, 0.35 + 0.65 * tltSunBack );
+  vec3 tltWarmRim = mix( diffuseColor.rgb * 1.15 + vec3( 0.22, 0.15, 0.07 ), uSunColor * 1.32, 0.62 );
+  vec3 tltCoolRim = vec3( 0.26, 0.36, 0.50 );
+  vec3 tltFuzzTint = mix( tltCoolRim, tltWarmRim, 0.40 + 0.60 * tltSunBack );
 
   float tltFuzz = tltFresnel * tltDistFade * uFuzzStrength * uMicrofiberIntensity * tltMicro * tltUpCatch;
-  outgoingLight += tltFuzzTint * tltFuzz * ( 0.16 + 0.34 * tltSunBack );
+  outgoingLight += tltFuzzTint * tltFuzz * ( 0.14 + 0.38 * tltSunBack );
+
+  // Height-based valley/canyon mist + directional sun Mie inscattering aerial perspective!
+  outgoingLight = tltApplyAtmosphericFog(
+    outgoingLight,
+    vTltWorldPos,
+    cameraPosition,
+    uSunDir,
+    uTltFogColor,
+    uTltSunFogColor,
+    uTltMistColor,
+    uTltMistHeight,
+    uTltMistDensity,
+    uTltAerialDensity,
+    uTime
+  );
 }
 #include <opaque_fragment>`
       );
@@ -314,21 +422,18 @@ function getSetForOptions(
   return getTiledTextureSet(baseSet, rx, ry);
 }
 
-/**
- * Core wool/textile MeshPhysicalMaterial factory.
- */
 export function createTextileMaterial(
   textures: TextileTextureLibrary | TextileTextureSet,
   kind: TextileTextureKind,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   const set = getSetForOptions(textures, kind, options.repeat);
-  const normalAmp = options.normalScale ?? 1.35;
-  const baseColor = new THREE.Color(options.color ?? '#d8cfc0');
+  const normalAmp = options.normalScale ?? 1.25;
+  const baseColor = new THREE.Color(options.color ?? '#d8d4cc');
 
   const sheenCol = options.sheenColor
     ? new THREE.Color(options.sheenColor)
-    : baseColor.clone().lerp(new THREE.Color('#f0c888'), 0.32);
+    : baseColor.clone().lerp(new THREE.Color('#f4d29b'), 0.34);
 
   const mat = new THREE.MeshPhysicalMaterial({
     color: baseColor,
@@ -336,11 +441,11 @@ export function createTextileMaterial(
     normalMap: set.normalMap,
     normalScale: new THREE.Vector2(normalAmp, normalAmp),
     bumpMap: set.bumpMap,
-    bumpScale: options.bumpScale ?? 0.05,
+    bumpScale: options.bumpScale ?? 0.042,
     roughnessMap: set.roughnessMap,
     roughness: options.roughness ?? 0.92,
     metalness: 0.0,
-    sheen: options.sheen ?? 0.78,
+    sheen: options.sheen ?? 0.80,
     sheenRoughness: options.sheenRoughness ?? 0.78,
     sheenColor: sheenCol,
     vertexColors: options.vertexColors ?? false,
@@ -368,140 +473,122 @@ export function createTextileMaterial(
 }
 
 /**
- * Open-world organic knitted moss & wool-stitch earth terrain material.
- * Zero checkerboard/waffle tiling + multi-scale macro heather breakup + multi-wave restoration!
+ * Velvety micro-scale mossy-wool terrain material (zero snail-shells, zero tiles!).
  */
 export function createTerrainMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
-  let repeat: [number, number] = [92, 92];
+  let repeat: [number, number] = [96, 96];
   if (options.repeat !== undefined) {
     const rx = Array.isArray(options.repeat) ? options.repeat[0] : options.repeat;
     const ry = Array.isArray(options.repeat) ? options.repeat[1] : options.repeat;
-    repeat = [Math.max(rx, 84), Math.max(ry, 84)];
+    repeat = [Math.max(rx, 88), Math.max(ry, 88)];
   }
   return createTextileMaterial(textures, 'woven', {
-    color: '#dcd8ca',
-    sheenColor: '#c9d494',
+    color: '#e2dfd6',
+    sheenColor: '#d0d9a2',
     sheen: 0.68,
-    sheenRoughness: 0.84,
-    roughness: 0.95,
-    normalScale: 1.48,
-    bumpScale: 0.056,
+    sheenRoughness: 0.86,
+    roughness: 0.96,
     vertexColors: true,
     colorChannel: 'multi',
-    fuzzStrength: 0.6,
+    fuzzStrength: 0.50,
     macroBreakup: true,
     ...options,
+    // Enforce subtle velvety wool relief (zero grazing-angle polka-dot grid even if caller passes higher defaults!)
+    normalScale: Math.min(options.normalScale ?? 0.30, 0.34),
+    bumpScale: Math.min(options.bumpScale ?? 0.014, 0.022),
     repeat,
   });
 }
 
-/**
- * Deep horizontal amigurumi crochet wool (bridges, mushrooms, cottages, scarves, moss cushions, hero props).
- */
 export function createKnitMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   return createTextileMaterial(textures, 'knit', {
-    color: '#d4cab9',
+    color: '#d8d1c4',
     sheen: 0.86,
     sheenRoughness: 0.74,
     roughness: 0.91,
-    normalScale: 1.55,
-    bumpScale: 0.06,
+    normalScale: 1.35,
+    bumpScale: 0.048,
     repeat: [2, 2],
-    fuzzStrength: 1.1,
+    fuzzStrength: 1.05,
     ...options,
   });
 }
 
-/**
- * Sculptural braided cable-knit wool (mountains, cliffs, boulders, columns).
- */
 export function createCableMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   return createTextileMaterial(textures, 'cable', {
-    color: '#9c968d',
+    color: '#a4a6ad',
     sheen: 0.82,
     sheenRoughness: 0.78,
     roughness: 0.93,
-    normalScale: 1.6,
-    bumpScale: 0.068,
+    normalScale: 1.35,
+    bumpScale: 0.052,
     repeat: [3, 3],
-    fuzzStrength: 0.95,
-    ...options,
-  });
-}
-
-/**
- * Plush mottled needle-felted wool (pine canopies, autumn crowns, clouds, boulders, villagers).
- */
-export function createFeltMaterial(
-  textures: TextileTextureLibrary,
-  options: TextileMaterialOptions = {}
-): THREE.MeshPhysicalMaterial {
-  return createTextileMaterial(textures, 'felt', {
-    color: '#d9d0c0',
-    sheen: 0.92,
-    sheenRoughness: 0.7,
-    roughness: 0.93,
-    normalScale: 1.2,
-    bumpScale: 0.045,
-    repeat: [2, 2],
-    fuzzStrength: 1.25,
-    ...options,
-  });
-}
-
-/**
- * Quilted patchwork fabric with visible cross-stitch seams (cottages, roofs, banners).
- */
-export function createStitchFabricMaterial(
-  textures: TextileTextureLibrary,
-  options: TextileMaterialOptions = {}
-): THREE.MeshPhysicalMaterial {
-  return createTextileMaterial(textures, 'stitched', {
-    color: '#cfbda2',
-    sheen: 0.82,
-    sheenRoughness: 0.78,
-    roughness: 0.92,
-    normalScale: 1.3,
-    bumpScale: 0.05,
-    repeat: [2, 2],
     fuzzStrength: 0.9,
     ...options,
   });
 }
 
-/**
- * Twisted multi-strand yarn cordage (tree trunks, gnarled roots, ropes, bridge cables).
- */
+export function createFeltMaterial(
+  textures: TextileTextureLibrary,
+  options: TextileMaterialOptions = {}
+): THREE.MeshPhysicalMaterial {
+  return createTextileMaterial(textures, 'felt', {
+    color: '#ddd7ca',
+    sheen: 0.92,
+    sheenRoughness: 0.7,
+    roughness: 0.93,
+    normalScale: 1.05,
+    bumpScale: 0.036,
+    repeat: [2, 2],
+    fuzzStrength: 1.15,
+    ...options,
+  });
+}
+
+export function createStitchFabricMaterial(
+  textures: TextileTextureLibrary,
+  options: TextileMaterialOptions = {}
+): THREE.MeshPhysicalMaterial {
+  return createTextileMaterial(textures, 'stitched', {
+    color: '#d4c4ab',
+    sheen: 0.82,
+    sheenRoughness: 0.78,
+    roughness: 0.92,
+    normalScale: 1.2,
+    bumpScale: 0.042,
+    repeat: [2, 2],
+    fuzzStrength: 0.88,
+    ...options,
+  });
+}
+
 export function createBarkYarnMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   return createTextileMaterial(textures, 'barkYarn', {
-    color: '#6b4c36',
-    sheenColor: '#c9a67e',
+    color: '#6b4d38',
+    sheenColor: '#cfa97f',
     sheen: 0.78,
     sheenRoughness: 0.84,
     roughness: 0.95,
-    normalScale: 1.55,
-    bumpScale: 0.064,
+    normalScale: 1.4,
+    bumpScale: 0.055,
     repeat: [2, 4],
-    fuzzStrength: 0.85,
+    fuzzStrength: 0.82,
     ...options,
   });
 }
 
-/**
- * Embroidered satin-stitch flower petals & crocheted fern fronds.
- */
 export function createPetalMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
@@ -511,33 +598,30 @@ export function createPetalMaterial(
     sheen: 0.92,
     sheenRoughness: 0.66,
     roughness: 0.85,
-    normalScale: 1.15,
-    bumpScale: 0.036,
+    normalScale: 1.05,
+    bumpScale: 0.032,
     repeat: [1, 1],
     side: THREE.DoubleSide,
     colorChannel: 'green',
-    fuzzStrength: 1.15,
+    fuzzStrength: 1.1,
     ...options,
   });
 }
 
-/**
- * Hero deep amigurumi crimson-yarn material for Stitch (always vibrant ruby-red with deep crochet relief).
- */
 export function createYarnHeroMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   return createTextileMaterial(textures, 'knit', {
-    color: '#b4201c',
-    sheenColor: '#ff965a',
-    sheen: 0.88,
-    sheenRoughness: 0.7,
+    color: '#c2241d',
+    sheenColor: '#ffad69',
+    sheen: 0.90,
+    sheenRoughness: 0.68,
     roughness: 0.89,
-    normalScale: 1.65,
-    bumpScale: 0.065,
+    normalScale: 1.4,
+    bumpScale: 0.052,
     repeat: [3, 3],
-    colorChannel: -1, // Always deep ruby crimson!
+    colorChannel: -1, // Always rich amigurumi crimson!
     fuzzStrength: 1.25,
     ...options,
   });
@@ -553,27 +637,21 @@ export interface ButtonMaterialOptions {
   emissiveIntensity?: number;
 }
 
-/**
- * Glossy dark glass-bead / lacquered wood button material (Stitch eyes, doorknobs, grapple buttons).
- */
 export function createButtonMaterial(
   options: ButtonMaterialOptions = {}
 ): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
-    color: options.color ?? '#161110',
-    roughness: options.roughness ?? 0.18,
+    color: options.color ?? '#141010',
+    roughness: options.roughness ?? 0.16,
     metalness: options.metalness ?? 0.05,
-    clearcoat: options.clearcoat ?? 0.92,
-    clearcoatRoughness: options.clearcoatRoughness ?? 0.1,
-    reflectivity: 0.82,
+    clearcoat: options.clearcoat ?? 0.95,
+    clearcoatRoughness: options.clearcoatRoughness ?? 0.08,
+    reflectivity: 0.86,
     emissive: options.emissive ? new THREE.Color(options.emissive) : new THREE.Color(0x000000),
     emissiveIntensity: options.emissiveIntensity ?? 1.0,
   });
 }
 
-/**
- * Embroidered cottage window material igniting warm cozy amber when Yellow returns.
- */
 export function createEmbroideredWindowMaterial(
   textures: TextileTextureLibrary,
   options: TextileMaterialOptions = {}
@@ -584,59 +662,58 @@ export function createEmbroideredWindowMaterial(
     sheen: 0.82,
     sheenRoughness: 0.74,
     roughness: 0.88,
-    normalScale: 1.0,
-    bumpScale: 0.035,
+    normalScale: 0.95,
+    bumpScale: 0.032,
     repeat: [1, 1],
     colorChannel: 'yellow',
     isEmissiveWindow: true,
-    windowGlowColor: '#ffad38',
-    fuzzStrength: 0.75,
+    windowGlowColor: '#ffb344',
+    fuzzStrength: 0.72,
     ...options,
   });
 }
 
 // ============================================================================
-// REAL 3D MULTI-LAYER SHELL WOOL FUZZ SYSTEM (Backlit Stop-Motion Stray Hairs!)
+// ULTRA-DELICATE TIGHT BACKLIT WOOL FUZZ SHELLS (Zero blocky spikes!)
 // ============================================================================
 
 export interface WoolFuzzOptions {
-  /** Base wool hair tint (should roughly match underlying yarn/moss hue) */
+  /** Base wool hair tint */
   color?: THREE.ColorRepresentation;
   /** Sun-backlit golden silhouette halo color */
   rimColor?: THREE.ColorRepresentation;
-  /** Maximum stray-fiber extrusion length in world/local units (default 0.055) */
+  /** Maximum stray-fiber extrusion length — strictly clamped to ultra-fine 0.004..0.022m! */
   length?: number;
-  /** Number of concentric extruded fuzz shells (4..5 recommended, default 4) */
+  /** Number of concentric soft velvet shells (3..4 recommended, default 4) */
   layers?: number;
-  /** Fiber density / frequency scale (higher = finer wool hairs, default 1.0) */
+  /** High-frequency stray fiber density scale (default 1.2) */
   density?: number;
-  /** Master alpha multiplier for fuzz wisps (default 0.72) */
+  /** Master alpha multiplier for silky fuzz wisps (default 0.56) */
   opacity?: number;
-  /** Spatial Color Restoration Wave channel (default 'always' for hero Stitch) */
+  /** Spatial Color Restoration Wave channel (default 'always') */
   colorChannel?: ColorChannelInput;
-  /** Subtle breeze flutter amplitude for outer tips (default 0.008) */
+  /** Subtle breeze shimmer amplitude (default 0.003) */
   windAmplitude?: number;
 }
 
 export interface WoolFuzzLayerOptions extends WoolFuzzOptions {
-  /** Normalized layer height 0..1 (1 = outermost stray hair tips) */
   layerT?: number;
-  /** Explicit vertex-normal offset distance for this shell */
   shellOffset?: number;
 }
 
 /**
- * Creates a single extruded wool stray-fiber shell ShaderMaterial with:
- * - Organic 3D curling wool-hair wisp cutouts that taper sparser toward outer tips
- * - Radiant golden-hour sunset rim backlighting (glowing silhouette fuzz like Unravel!)
- * - Spatial Color Restoration Wave awareness & microfiber density scaling
+ * Ultra-fine backlit velvet wool fuzz shell material:
+ * - Tight extrusion (clamped 0.004m..0.020m) so thin scarves/ribbons NEVER spike or blow apart!
+ * - High-frequency silky stray wool wisps with warm golden Fresnel rim glow.
  */
 export function createWoolFuzzMaterial(
   options: WoolFuzzLayerOptions = {}
 ): THREE.ShaderMaterial {
   const layerT = options.layerT ?? 0.55;
-  const maxLen = options.length ?? 0.055;
-  const shellOffset = options.shellOffset ?? maxLen * layerT;
+  // Strictly clamp extrusion so even callers passing legacy 0.05..0.09 get delicate stop-motion fuzz!
+  const rawMax = options.length ?? 0.016;
+  const maxLen = Math.min(0.020, Math.max(0.004, rawMax));
+  const shellOffset = Math.min(0.020, options.shellOffset ?? maxLen * layerT);
   const channelNum = resolveColorChannel(options.colorChannel ?? 'always');
 
   return new THREE.ShaderMaterial({
@@ -648,14 +725,20 @@ export function createWoolFuzzMaterial(
       uMicrofiberIntensity: colorWaveUniforms.uMicrofiberIntensity,
       uSunDir: colorWaveUniforms.uSunDir,
       uSunColor: colorWaveUniforms.uSunColor,
+      uTltFogColor: colorWaveUniforms.uFogColor,
+      uTltSunFogColor: colorWaveUniforms.uSunFogColor,
+      uTltMistColor: colorWaveUniforms.uMistColor,
+      uTltMistHeight: colorWaveUniforms.uMistHeight,
+      uTltMistDensity: colorWaveUniforms.uMistDensity,
+      uTltAerialDensity: colorWaveUniforms.uAerialDensity,
       uColorChannel: { value: channelNum },
       uBaseColor: { value: new THREE.Color(options.color ?? '#c82b24') },
-      uRimColor: { value: new THREE.Color(options.rimColor ?? '#ffcb74') },
+      uRimColor: { value: new THREE.Color(options.rimColor ?? '#ffd584') },
       uShellOffset: { value: shellOffset },
       uLayerT: { value: layerT },
-      uDensity: { value: options.density ?? 1.0 },
-      uOpacity: { value: options.opacity ?? 0.74 },
-      uWindAmp: { value: options.windAmplitude ?? 0.008 },
+      uDensity: { value: options.density ?? 1.25 },
+      uOpacity: { value: Math.min(0.68, options.opacity ?? 0.56) },
+      uWindAmp: { value: Math.min(0.004, options.windAmplitude ?? 0.0025) },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -668,15 +751,14 @@ export function createWoolFuzzMaterial(
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
-      varying vec2 vUv;
 
       void main() {
-        vUv = uv;
         vLocalPos = position;
 
-        // Extrude smoothly along vertex normal scaled by microfiber density setting
-        float densityScale = clamp(uMicrofiberIntensity, 0.35, 1.35);
-        vec3 n = normalize(normal);
+        // Safe normalized normal extrusion (guards against zero normals on degenerate edges)
+        float nLen = length(normal);
+        vec3 n = nLen > 0.0001 ? (normal / nLen) : vec3(0.0, 1.0, 0.0);
+        float densityScale = clamp(uMicrofiberIntensity, 0.4, 1.2);
         vec3 displaced = position + n * (uShellOffset * densityScale);
 
         vec4 worldPos = vec4(displaced, 1.0);
@@ -687,12 +769,10 @@ export function createWoolFuzzMaterial(
         #endif
         worldPos = modelMatrix * worldPos;
 
-        // Gentle curling wool-hair droop & breeze shimmer on outer shells
         float tipFlex = uLayerT * uLayerT;
-        float sway = sin(worldPos.x * 5.5 + worldPos.z * 4.5 + uTime * 2.4) * uWindAmp * uWindStrength * tipFlex;
+        float sway = sin(worldPos.x * 6.0 + worldPos.z * 5.0 + uTime * 2.2) * uWindAmp * uWindStrength * tipFlex;
         worldPos.x += sway;
-        worldPos.z += sway * 0.65;
-        worldPos.y -= uShellOffset * 0.14 * tipFlex;
+        worldPos.z += sway * 0.6;
 
         vWorldPos = worldPos.xyz;
         vWorldNormal = normalize(nMat * n);
@@ -706,6 +786,12 @@ export function createWoolFuzzMaterial(
       uniform float uMicrofiberIntensity;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform vec3 uTltFogColor;
+      uniform vec3 uTltSunFogColor;
+      uniform vec3 uTltMistColor;
+      uniform float uTltMistHeight;
+      uniform float uTltMistDensity;
+      uniform float uTltAerialDensity;
       uniform float uColorChannel;
       uniform vec3 uBaseColor;
       uniform vec3 uRimColor;
@@ -716,7 +802,8 @@ export function createWoolFuzzMaterial(
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
-      varying vec2 vUv;
+
+      ${TLT_ATMOSPHERIC_FOG_GLSL}
 
       float hash31(vec3 p) {
         p = fract(p * vec3(443.8975, 397.2973, 491.1871));
@@ -744,37 +831,35 @@ export function createWoolFuzzMaterial(
       }
 
       void main() {
-        // Distance LOD fade so far objects stay crisp and cheap
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(85.0, 12.0, camDist);
+        float distFade = smoothstep(55.0, 7.0, camDist);
         if (distFade < 0.02) discard;
 
-        // Curling 3D stray-wool hair strands (independent of UVs so Lathe/Tube/Sphere all work seamlessly!)
-        vec3 p = vLocalPos * (26.0 * uDensity);
-        // Domain-curl the fiber column slightly as uLayerT rises so hairs curve organically!
-        vec3 curl = vec3(
-          noise3D(p * 0.35 + vec3(1.7, 0.0, 3.1)) - 0.5,
-          noise3D(p * 0.35 + vec3(4.2, 2.9, 0.4)) - 0.5,
-          noise3D(p * 0.35 + vec3(0.5, 5.1, 2.3)) - 0.5
-        ) * (uLayerT * 2.4);
-        float strandA = noise3D(p + curl);
-        float strandB = noise3D(p * 1.95 - curl * 0.7 + vec3(7.1, 3.3, 9.4));
-        float hairField = strandA * 0.62 + strandB * 0.38;
-
-        // Hair tips grow progressively sparser & wispier on outer shells!
-        float threshold = mix(0.46, 0.74, pow(uLayerT, 0.9));
-        float hairMask = smoothstep(threshold, threshold + 0.14, hairField);
-        if (hairMask < 0.03) discard;
-
-        // View & sun backlighting (silhouette stray hairs glow bright golden-amber!)
+        // Strictly silhouette-hugging delicate velvet rim (never blurs the crochet face!)
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float ndv = abs(dot(N, V));
-        float silhouette = pow(1.0 - ndv, 1.55);
-        float sunBack = pow(clamp(dot(-V, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 1.9);
+        float silhouette = pow(1.0 - ndv, 2.2);
+        if (silhouette < 0.06) discard;
+
+        // High-frequency fine wool-hair wisp texture (silky strands, never coarse blobs!)
+        vec3 p = vLocalPos * (52.0 * uDensity);
+        vec3 curl = vec3(
+          noise3D(p * 0.25 + vec3(1.7, 0.0, 3.1)) - 0.5,
+          noise3D(p * 0.25 + vec3(4.2, 2.9, 0.4)) - 0.5,
+          noise3D(p * 0.25 + vec3(0.5, 5.1, 2.3)) - 0.5
+        ) * (uLayerT * 1.4);
+        float strandA = noise3D(p + curl);
+        float strandB = noise3D(p * 2.1 - curl * 0.6 + vec3(7.1, 3.3, 9.4));
+        float hairField = strandA * 0.6 + strandB * 0.4;
+
+        float threshold = mix(0.42, 0.68, uLayerT);
+        float hairMask = smoothstep(threshold, threshold + 0.22, hairField);
+        if (hairMask < 0.02) discard;
+
+        float sunBack = pow(clamp(dot(-V, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 1.8);
         float sunDirect = clamp(dot(N, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
 
-        // Color restoration wave awareness
         float waveMask = 1.0;
         if (uColorChannel >= -0.5) {
           int ch = int(clamp(floor(uColorChannel + 0.5), 0.0, 3.0));
@@ -798,20 +883,29 @@ export function createWoolFuzzMaterial(
           }
         }
 
-        vec3 ivoryHair = vec3(0.46, 0.44, 0.41);
-        vec3 dyedBase = mix(ivoryHair, uBaseColor, waveMask);
-        // Subtle ambient occlusion near the yarn root, glowing golden sunset light at stray tips!
-        float tipLift = mix(0.55, 1.25, uLayerT);
-        vec3 baseLit = dyedBase * (0.35 + 0.65 * sunDirect) * tipLift;
-        vec3 backlitGold = mix(uRimColor, uSunColor * 1.45, 0.55) * (0.45 + 1.15 * sunBack) * (0.35 + 0.65 * uLayerT);
-        vec3 finalCol = mix(baseLit, backlitGold, clamp(silhouette * (0.55 + 0.45 * uLayerT), 0.0, 0.92));
+        vec3 frostHair = vec3(0.45, 0.52, 0.62);
+        vec3 dyedBase = mix(frostHair, uBaseColor, waveMask);
+        vec3 baseLit = dyedBase * (0.45 + 0.55 * sunDirect);
+        vec3 backlitGold = mix(uRimColor, uSunColor * 1.45, 0.60) * (0.55 + 1.15 * sunBack);
+        vec3 finalCol = mix(baseLit, backlitGold, clamp(0.45 + 0.55 * silhouette * (0.5 + 0.5 * uLayerT), 0.0, 0.95));
 
-        // Emphasize fuzz along silhouettes while keeping center surface crisp & crochet-readable
-        float angleAlpha = mix(0.24, 1.0, smoothstep(0.05, 0.72, silhouette));
-        float layerAlpha = mix(0.95, 0.48, uLayerT);
-        float alpha = hairMask * angleAlpha * layerAlpha * distFade * uOpacity * clamp(uMicrofiberIntensity, 0.3, 1.3);
+        finalCol = tltApplyAtmosphericFog(
+          finalCol,
+          vWorldPos,
+          cameraPosition,
+          uSunDir,
+          uTltFogColor,
+          uTltSunFogColor,
+          uTltMistColor,
+          uTltMistHeight,
+          uTltMistDensity,
+          uTltAerialDensity,
+          uTime
+        );
 
-        if (alpha < 0.02) discard;
+        float layerAlpha = mix(0.85, 0.34, uLayerT);
+        float alpha = hairMask * smoothstep(0.06, 0.65, silhouette) * layerAlpha * distFade * uOpacity * clamp(uMicrofiberIntensity, 0.35, 1.2);
+        if (alpha < 0.015) discard;
 
         gl_FragColor = vec4(finalCol, alpha);
         #include <tonemapping_fragment>
@@ -820,29 +914,28 @@ export function createWoolFuzzMaterial(
     `,
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
 }
 
 /**
- * Wraps any THREE.Mesh with 4–5 concentric stray-wool fuzz shells that share the exact
- * same BufferGeometry (so even dynamically animated Verlet scarves & trailing yarn cords
- * inherit real-time backlit 3D wool fuzz automatically!).
+ * Wraps a THREE.Mesh with 3–4 tight, delicate backlit wool fuzz shells (0.004m..0.020m max).
  */
 export function addWoolFuzzShells(
   mesh: THREE.Mesh,
   options: WoolFuzzOptions = {}
 ): THREE.Mesh[] {
-  const layers = Math.max(2, Math.min(6, Math.round(options.layers ?? 4)));
-  const maxLength = options.length ?? 0.055;
+  const layers = Math.max(2, Math.min(5, Math.round(options.layers ?? 4)));
+  const maxLength = Math.min(0.020, Math.max(0.004, options.length ?? 0.016));
   const shells: THREE.Mesh[] = [];
 
   for (let i = 1; i <= layers; i++) {
     const layerT = i / layers;
     const shellMat = createWoolFuzzMaterial({
       ...options,
+      length: maxLength,
       layerT,
-      shellOffset: maxLength * Math.pow(layerT, 1.12),
+      shellOffset: maxLength * Math.pow(layerT, 1.05),
     });
     const shellMesh = new THREE.Mesh(mesh.geometry, shellMat);
     shellMesh.name = `${mesh.name || 'WoolMesh'}_FuzzShell_${i}`;
@@ -850,7 +943,6 @@ export function addWoolFuzzShells(
     shellMesh.receiveShadow = false;
     shellMesh.renderOrder = 2 + i;
     shellMesh.frustumCulled = mesh.frustumCulled;
-    // Prevent raycasting or physics bounds confusion
     shellMesh.raycast = () => {};
     mesh.add(shellMesh);
     shells.push(shellMesh);
@@ -859,10 +951,6 @@ export function addWoolFuzzShells(
   return shells;
 }
 
-/**
- * Synchronizes global time, color restoration wave origins/radii, microfiber density,
- * and optional player position across every textile material, fuzz shell, and yarn shader.
- */
 export function updateTextileUniforms(
   dt: number,
   colorWaveState: ColorWaveState,

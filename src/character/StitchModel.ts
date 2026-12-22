@@ -11,13 +11,14 @@ import {
 import type { StitchAnimTarget, StitchRig } from './StitchAnimator';
 
 const SCARF_NODES = 12;
-const SCARF_SEG_LEN_A = 0.118; // Upper longer billowing scarf tail (~1.30m)
-const SCARF_SEG_LEN_B = 0.095; // Lower playful split scarf tail (~1.05m)
-const SCARF_MESH_SAMPLES = 24;
-const SCARF_RADIAL_SEGS = 8;
+const SCARF_SEG_LEN_A = 0.115; // Upper longer flowing scarf strip (~1.26m)
+const SCARF_SEG_LEN_B = 0.092; // Lower graceful split scarf strip (~1.01m)
+const SCARF_MESH_SAMPLES = 28;
+const SCARF_RADIAL_SEGS = 10;
 
-const TRAIL_NODES = 22;
-const TRAIL_SEG_LEN = 0.185; // ~3.9m thick fuzzy yarn cord across mossy hills
+const TRAIL_NODES = 24;
+const TRAIL_SEG_LEN = 0.175; // ~4.0m continuous braided crimson lifeline across mossy ridge
+const TRAIL_MESH_SAMPLES = 48;
 const TRAIL_RADIAL_SEGS = 8;
 
 const _tmpV0 = new THREE.Vector3();
@@ -32,36 +33,36 @@ const _tmpDelta = new THREE.Vector3();
 const _tmpQ = new THREE.Quaternion();
 
 const HERO_FUZZ_OPTS: WoolFuzzOptions = {
-  color: '#be221c',
-  rimColor: '#ffd478',
-  length: 0.052,
+  color: '#b8221b',
+  rimColor: '#ffd480',
+  length: 0.018,
   layers: 4,
-  density: 1.05,
-  opacity: 0.78,
+  density: 1.35,
+  opacity: 0.68,
   colorChannel: 'always',
-  windAmplitude: 0.007,
+  windAmplitude: 0.004,
 };
 
 const SCARF_FUZZ_OPTS: WoolFuzzOptions = {
-  color: '#cc2820',
-  rimColor: '#ffda82',
-  length: 0.056,
-  layers: 4,
-  density: 1.0,
-  opacity: 0.8,
+  color: '#c4271f',
+  rimColor: '#ffd886',
+  length: 0.015,
+  layers: 3,
+  density: 1.4,
+  opacity: 0.62,
   colorChannel: 'always',
-  windAmplitude: 0.011,
+  windAmplitude: 0.006,
 };
 
 const CORD_FUZZ_OPTS: WoolFuzzOptions = {
-  color: '#c4241e',
-  rimColor: '#ffd87c',
-  length: 0.058,
-  layers: 4,
-  density: 0.95,
-  opacity: 0.82,
+  color: '#be241d',
+  rimColor: '#ffd47e',
+  length: 0.017,
+  layers: 3,
+  density: 1.35,
+  opacity: 0.68,
   colorChannel: 'always',
-  windAmplitude: 0.009,
+  windAmplitude: 0.005,
 };
 
 /**
@@ -290,9 +291,10 @@ export class StitchModel implements StitchAnimTarget {
   private readonly scarfChains: ScarfChain[] = [];
   private readonly scarfTassels: THREE.Mesh[] = [];
 
-  // Thick fuzzy twisted trailing red yarn cord (22 nodes)
+  // Thick fuzzy twisted trailing red yarn cord (24 nodes -> 48 smooth Catmull-Rom samples)
   private readonly trailNodes: THREE.Vector3[] = [];
   private readonly trailPrev: THREE.Vector3[] = [];
+  private readonly trailSmooth: THREE.Vector3[] = [];
   private readonly trailGeo: THREE.BufferGeometry;
   private readonly trailMesh: THREE.Mesh;
 
@@ -512,9 +514,9 @@ export class StitchModel implements StitchAnimTarget {
     torso.add(collarGroup);
     this.collarMesh = collarGroup;
 
-    // 3. Iconic Oversized Sculpted Horizontal-Ribbed Amigurumi Head (12 crochet rows!)
+    // 3. Wider, rounder, irresistibly cute amigurumi sphere-oval Head (12 crisp horizontal crochet rows!)
     const head = new THREE.Group();
-    head.position.set(0, 0.465, 0);
+    head.position.set(0, 0.455, 0);
     torso.add(head);
 
     this.headGroupMesh = new THREE.Group();
@@ -523,21 +525,21 @@ export class StitchModel implements StitchAnimTarget {
     const headGeo = buildCrochetedLathe(
       [
         [0.01, -0.02],
-        [0.145, 0.005],
-        [0.245, 0.065],
-        [0.296, 0.145],
-        [0.312, 0.24],
-        [0.304, 0.335],
-        [0.268, 0.425],
-        [0.195, 0.495],
-        [0.105, 0.54],
-        [0.01, 0.558],
+        [0.16, 0.005],
+        [0.268, 0.068],
+        [0.318, 0.148],
+        [0.334, 0.238],
+        [0.326, 0.325],
+        [0.295, 0.405],
+        [0.232, 0.468],
+        [0.135, 0.506],
+        [0.01, 0.522],
       ],
       {
         rows: 12,
-        ribDepth: 0.0155,
-        stitchesPerRow: 22,
-        radialSegs: 40,
+        ribDepth: 0.0125,
+        stitchesPerRow: 24,
+        radialSegs: 44,
         stepsPerRow: 4,
         uvScaleX: 3.5,
         uvScaleY: 3.5,
@@ -545,78 +547,78 @@ export class StitchModel implements StitchAnimTarget {
     );
     const headMesh = new THREE.Mesh(headGeo, this.bodyMat);
     headMesh.name = 'StitchHead';
-    headMesh.scale.set(1.02, 1.0, 1.01);
+    headMesh.scale.set(1.04, 0.96, 1.02);
     headMesh.castShadow = true;
     headMesh.receiveShadow = true;
     addWoolFuzzShells(headMesh, HERO_FUZZ_OPTS);
     this.headGroupMesh.add(headMesh);
 
-    // 3 Prominent Playful Curving Twisted-Yarn Crown Loops (signature silhouette from reference!)
+    // 3 Prominent Graceful Sweeping Red Yarn Curls on top of head (signature silhouette!)
     const crownTuft = new THREE.Group();
-    crownTuft.position.set(0, 0.545, -0.015);
+    crownTuft.position.set(0, 0.495, -0.01);
     this.headGroupMesh.add(crownTuft);
 
     const tuftSpecs: Array<{ pts: THREE.Vector3[]; radius: number }> = [
-      // Left-upper curling heart loop
+      // Tall graceful sweeping front-left heart curl
       {
-        radius: 0.024,
+        radius: 0.022,
         pts: [
           new THREE.Vector3(0, -0.025, 0),
-          new THREE.Vector3(-0.025, 0.11, 0.055),
-          new THREE.Vector3(-0.075, 0.215, 0.02),
-          new THREE.Vector3(-0.015, 0.245, -0.045),
-          new THREE.Vector3(0.028, 0.13, -0.04),
-          new THREE.Vector3(0.005, -0.015, 0),
+          new THREE.Vector3(-0.022, 0.115, 0.055),
+          new THREE.Vector3(-0.088, 0.22, 0.018),
+          new THREE.Vector3(-0.018, 0.252, -0.045),
+          new THREE.Vector3(0.028, 0.135, -0.042),
+          new THREE.Vector3(0.006, -0.015, 0),
         ],
       },
-      // Center-back sweeping taller curl
+      // Center-right arching secondary yarn loop
       {
-        radius: 0.023,
+        radius: 0.021,
         pts: [
           new THREE.Vector3(0, -0.025, 0),
-          new THREE.Vector3(0.035, 0.105, -0.03),
-          new THREE.Vector3(0.045, 0.21, -0.105),
-          new THREE.Vector3(-0.015, 0.175, -0.155),
-          new THREE.Vector3(-0.01, 0.07, -0.085),
+          new THREE.Vector3(0.036, 0.105, -0.025),
+          new THREE.Vector3(0.052, 0.215, -0.105),
+          new THREE.Vector3(-0.012, 0.185, -0.158),
+          new THREE.Vector3(-0.012, 0.072, -0.088),
           new THREE.Vector3(0, -0.015, 0),
         ],
       },
-      // Playful lower-back curling tendril tip
+      // Delicate trailing back curl tendril
       {
-        radius: 0.020,
+        radius: 0.018,
         pts: [
           new THREE.Vector3(0, -0.02, -0.01),
-          new THREE.Vector3(0.055, 0.075, -0.085),
-          new THREE.Vector3(0.065, 0.125, -0.165),
-          new THREE.Vector3(0.025, 0.085, -0.195),
-          new THREE.Vector3(0.015, 0.04, -0.165),
+          new THREE.Vector3(0.052, 0.072, -0.088),
+          new THREE.Vector3(0.064, 0.128, -0.17),
+          new THREE.Vector3(0.022, 0.088, -0.20),
+          new THREE.Vector3(0.014, 0.042, -0.168),
         ],
       },
     ];
 
     for (let i = 0; i < tuftSpecs.length; i++) {
       const curve = new THREE.CatmullRomCurve3(tuftSpecs[i].pts);
-      const loopGeo = new THREE.TubeGeometry(curve, 24, tuftSpecs[i].radius, 10, false);
-      applyYarnTwistDisplacement(loopGeo, 0.0045, 34.0);
+      const loopGeo = new THREE.TubeGeometry(curve, 26, tuftSpecs[i].radius, 10, false);
+      applyYarnTwistDisplacement(loopGeo, 0.0035, 32.0);
       const loopMesh = new THREE.Mesh(loopGeo, i === 1 ? this.scarfMat : this.bodyMat);
       loopMesh.name = `StitchCrownLoop_${i}`;
       loopMesh.castShadow = true;
       addWoolFuzzShells(loopMesh, {
         ...SCARF_FUZZ_OPTS,
-        length: 0.042,
+        length: 0.014,
         layers: 3,
       });
       crownTuft.add(loopMesh);
     }
 
-    // Two Prominent Glossy Black Glass-Bead Amigurumi Eyes + Dual Catchlights + Blinking Lids
+    // Two Prominent Glossy Obsidian Glass-Bead Eyes + Crisp Golden Catchlights + Blinking Lids
     // STRICTLY NO MOUTH!
-    const eyeBeadGeo = new THREE.SphereGeometry(0.050, 20, 16);
-    const catchlightMainGeo = new THREE.SphereGeometry(0.0125, 10, 8);
+    const eyeBeadGeo = new THREE.SphereGeometry(0.052, 20, 16);
+    const catchlightMainGeo = new THREE.SphereGeometry(0.013, 10, 8);
     const catchlightSubGeo = new THREE.SphereGeometry(0.006, 8, 6);
-    const catchlightMat = new THREE.MeshBasicMaterial({ color: '#fff8ea' });
+    const catchlightMat = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
     const eyelidGeo = new THREE.SphereGeometry(
-      0.054,
+      0.056,
       16,
       10,
       0,
@@ -627,9 +629,9 @@ export class StitchModel implements StitchAnimTarget {
 
     const buildEye = (sideSign: number): THREE.Mesh => {
       const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(sideSign * 0.116, 0.272, 0.286);
+      eyeGroup.position.set(sideSign * 0.122, 0.256, 0.304);
       eyeGroup.rotation.y = sideSign * 0.34;
-      eyeGroup.rotation.x = -0.06;
+      eyeGroup.rotation.x = -0.05;
 
       // Glossy obsidian amigurumi safety-doll bead eye
       const bead = new THREE.Mesh(eyeBeadGeo, this.eyeMat);
@@ -688,7 +690,7 @@ export class StitchModel implements StitchAnimTarget {
       upperMesh.name = sideSign > 0 ? 'StitchLeftUpperArm' : 'StitchRightUpperArm';
       upperMesh.castShadow = true;
       upperMesh.receiveShadow = true;
-      addWoolFuzzShells(upperMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.042 });
+      addWoolFuzzShells(upperMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.015 });
       shoulder.add(upperMesh);
 
       const forearm = new THREE.Group();
@@ -718,7 +720,7 @@ export class StitchModel implements StitchAnimTarget {
       lowerMesh.name = sideSign > 0 ? 'StitchLeftForearm' : 'StitchRightForearm';
       lowerMesh.castShadow = true;
       lowerMesh.receiveShadow = true;
-      addWoolFuzzShells(lowerMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.042 });
+      addWoolFuzzShells(lowerMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.015 });
       forearm.add(lowerMesh);
 
       // Cute thumb puff on mitten
@@ -774,7 +776,7 @@ export class StitchModel implements StitchAnimTarget {
       legMesh.name = sideSign > 0 ? 'StitchLeftLeg' : 'StitchRightLeg';
       legMesh.castShadow = true;
       legMesh.receiveShadow = true;
-      addWoolFuzzShells(legMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.044 });
+      addWoolFuzzShells(legMesh, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.015 });
       hip.add(legMesh);
 
       const foot = new THREE.Group();
@@ -807,7 +809,7 @@ export class StitchModel implements StitchAnimTarget {
       boot.scale.set(0.98, 1.0, 1.24);
       boot.castShadow = true;
       boot.receiveShadow = true;
-      addWoolFuzzShells(boot, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.038 });
+      addWoolFuzzShells(boot, { ...HERO_FUZZ_OPTS, layers: 3, length: 0.014 });
       foot.add(boot);
 
       return { hip, foot };
@@ -891,16 +893,16 @@ export class StitchModel implements StitchAnimTarget {
       };
     };
 
-    // Upper longer billowing tail + lower playful fluttering tail (plush chunky knitted ribbons!)
+    // Two sleek, supple flat-knitted scarf strips (smooth width ~0.095m, zero spiky fins!)
     this.scarfChains.push(
-      buildScarfChain('StitchScarfUpper', SCARF_SEG_LEN_A, 0.098, 0.155, 0.0, 2.0, -0.35),
-      buildScarfChain('StitchScarfLower', SCARF_SEG_LEN_B, 0.082, 0.122, 2.1, -1.2, 0.45),
+      buildScarfChain('StitchScarfUpper', SCARF_SEG_LEN_A, 0.048, 0.058, 0.0, 1.9, -0.32),
+      buildScarfChain('StitchScarfLower', SCARF_SEG_LEN_B, 0.042, 0.050, 2.1, -1.1, 0.42),
     );
 
-    // 4 chunky knitted yarn-fringe tassels (2 per scarf tail tip)
-    const tasselGeo = new THREE.CapsuleGeometry(0.015, 0.062, 4, 8);
-    tasselGeo.translate(0, -0.034, 0);
-    for (let t = 0; t < 4; t++) {
+    // 6 delicate thin fringe yarn threads (3 per scarf tail tip)
+    const tasselGeo = new THREE.CapsuleGeometry(0.0055, 0.058, 4, 8);
+    tasselGeo.translate(0, -0.032, 0);
+    for (let t = 0; t < 6; t++) {
       const tassel = new THREE.Mesh(tasselGeo, t % 2 === 0 ? this.scarfMat : this.trimMat);
       tassel.castShadow = true;
       tassel.frustumCulled = false;
@@ -909,14 +911,17 @@ export class StitchModel implements StitchAnimTarget {
     }
 
     // =========================================================================
-    // 7. THICK FUZZY TWISTED TRAILING RED YARN CORD (22 nodes + golden backlit fuzz!)
+    // 7. THICK FUZZY TWISTED TRAILING RED YARN CORD (24 nodes -> 48 smooth samples!)
     // =========================================================================
     for (let i = 0; i < TRAIL_NODES; i++) {
       this.trailNodes.push(new THREE.Vector3(0, 0.2, -i * TRAIL_SEG_LEN));
       this.trailPrev.push(new THREE.Vector3(0, 0.2, -i * TRAIL_SEG_LEN));
     }
+    for (let i = 0; i < TRAIL_MESH_SAMPLES; i++) {
+      this.trailSmooth.push(new THREE.Vector3());
+    }
 
-    this.trailGeo = createDynamicTubeGeometry(TRAIL_NODES, TRAIL_RADIAL_SEGS, 12.0, true);
+    this.trailGeo = createDynamicTubeGeometry(TRAIL_MESH_SAMPLES, TRAIL_RADIAL_SEGS, 12.0, true);
     this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat);
     this.trailMesh.name = 'StitchTrailingYarnCord';
     this.trailMesh.castShadow = true;
@@ -1093,24 +1098,32 @@ export class StitchModel implements StitchAnimTarget {
       }
     }
 
-    // Lay trailing thick red yarn cord in an organic sweeping S-curve across the foreground mossy ridge!
-    for (let i = 0; i < TRAIL_NODES; i++) {
+    // Lay trailing red yarn cord in a gentle, natural, kink-free S-curve sweeping rear-left across the mossy ridge!
+    this.trailNodes[0].copy(trailStart);
+    this.trailPrev[0].copy(trailStart);
+    let prevX = trailStart.x;
+    let prevZ = trailStart.z;
+    for (let i = 1; i < TRAIL_NODES; i++) {
       const f = i / (TRAIL_NODES - 1);
-      const dist = i * TRAIL_SEG_LEN;
-      const sCurve = Math.sin(f * Math.PI * 1.85) * 0.48 + f * 1.95;
-      const wx = trailStart.x + backX * dist * 0.55 + leftX * sCurve;
-      const wz = trailStart.z + backZ * dist * 0.55 + leftZ * sCurve;
+      // Smoothly turn from rear (+back) into a graceful rear-left S-wave (+left) with uniform arc length
+      const curveAngle = THREE.MathUtils.lerp(0.55, 1.15, Math.pow(f, 0.7)) + Math.sin(f * Math.PI * 2.1) * 0.34;
+      const stepBack = Math.cos(curveAngle) * TRAIL_SEG_LEN;
+      const stepLeft = Math.sin(curveAngle) * TRAIL_SEG_LEN;
+      const wx = prevX + backX * stepBack + leftX * stepLeft;
+      const wz = prevZ + backZ * stepBack + leftZ * stepLeft;
       const wy = terrain
-        ? terrain.getHeightAt(wx, wz) + 0.055 + (1 - Math.min(1, f * 4)) * 0.12
-        : trailStart.y - Math.min(0.22, f * 0.45);
+        ? terrain.getHeightAt(wx, wz) + 0.042 + Math.exp(-i * 0.75) * 0.09
+        : trailStart.y - Math.min(0.18, f * 0.35);
       this.trailNodes[i].set(wx, wy, wz);
       this.trailPrev[i].copy(this.trailNodes[i]);
+      prevX = wx;
+      prevZ = wz;
     }
 
     // If called without terrain (e.g. during teleport), re-snap cleanly on the very first physics frame with terrain
     this.simInitialized = Boolean(terrain);
     this.rebuildAllScarfMeshes(terrain);
-    this.rebuildTrailMesh();
+    this.rebuildTrailMesh(terrain);
   }
 
   /**
@@ -1297,8 +1310,15 @@ export class StitchModel implements StitchAnimTarget {
               b.addScaledVector(_tmpDelta, -diff * 0.65);
             }
           }
+          // Gentle yarn stiffness smooths out any sharp bends/zigzags on uneven mossy terrain
+          if (i < TRAIL_NODES - 1) {
+            const c = this.trailNodes[i + 1];
+            b.x += ((a.x + c.x) * 0.5 - b.x) * 0.14;
+            b.y += ((a.y + c.y) * 0.5 - b.y) * 0.14;
+            b.z += ((a.z + c.z) * 0.5 - b.z) * 0.14;
+          }
           if (terrain) {
-            const minY = terrain.getHeightAt(b.x, b.z) + 0.055;
+            const minY = terrain.getHeightAt(b.x, b.z) + 0.042;
             if (b.y < minY) b.y = minY;
           }
         }
@@ -1310,7 +1330,7 @@ export class StitchModel implements StitchAnimTarget {
     }
 
     this.rebuildAllScarfMeshes(terrain);
-    this.rebuildTrailMesh();
+    this.rebuildTrailMesh(terrain);
   }
 
   private rebuildAllScarfMeshes(terrain?: TerrainQuery | null): void {
@@ -1318,7 +1338,7 @@ export class StitchModel implements StitchAnimTarget {
     for (let c = 0; c < this.scarfChains.length; c++) {
       const chain = this.scarfChains[c];
       this.rebuildScarfChainMesh(chain, tasselIdx, c, terrain);
-      tasselIdx += 2;
+      tasselIdx += 3;
     }
   }
 
@@ -1415,11 +1435,10 @@ export class StitchModel implements StitchAnimTarget {
       _tmpNorm.crossVectors(_tmpSide, _tmpTan).normalize();
 
       const frac = i / (SCARF_MESH_SAMPLES - 1);
-      // Roll the ribbon face organically (~55°..85° tilted toward vertical!) so the broad
-      // plush knitted scarf face & scalloped yarn edges read unmistakably from behind AND side views!
+      // Roll the flat knitted ribbon gently so its plush face & smooth S-curve read cleanly from behind & side!
       const rollAngle =
-        (isUpper ? 1.15 : 0.95) +
-        Math.sin(frac * Math.PI * 1.7 - this.simTime * 2.3 + chain.phaseOffset) * 0.42;
+        (isUpper ? 1.05 : 0.88) +
+        Math.sin(frac * Math.PI * 1.5 - this.simTime * 2.1 + chain.phaseOffset) * 0.34;
       const cosR = Math.cos(rollAngle);
       const sinR = Math.sin(rollAngle);
       const bx = _tmpSide.x * cosR + _tmpNorm.x * sinR;
@@ -1429,14 +1448,14 @@ export class StitchModel implements StitchAnimTarget {
       const nyAxis = -_tmpSide.y * sinR + _tmpNorm.y * cosR;
       const nzAxis = -_tmpSide.z * sinR + _tmpNorm.z * cosR;
 
-      // Chunky hand-knitted scalloped stitch ribbon profile
-      const scallop = 1.0 + Math.sin(frac * Math.PI * 13.0) * 0.16;
-      const tipRound = frac > 0.88 ? THREE.MathUtils.lerp(1.0, 0.74, (frac - 0.88) / 0.12) : 1.0;
+      // Sleek, supple flat-knitted ribbon (full width ~0.095m, thickness ~0.018m, delicate tapered tip — ZERO spikes!)
+      const gentleWeave = 1.0 + Math.sin(frac * Math.PI * 8.0) * 0.03;
+      const tipTaper = frac > 0.78 ? THREE.MathUtils.lerp(1.0, 0.38, Math.pow((frac - 0.78) / 0.22, 1.35)) : 1.0;
       const halfWidth =
-        THREE.MathUtils.lerp(chain.widthStart, chain.widthEnd, Math.pow(frac, 0.72)) *
-        scallop *
-        tipRound;
-      const halfThick = THREE.MathUtils.lerp(0.036, 0.028, frac);
+        THREE.MathUtils.lerp(chain.widthStart, chain.widthEnd, Math.pow(frac, 0.65)) *
+        gentleWeave *
+        tipTaper;
+      const halfThick = THREE.MathUtils.lerp(0.012, 0.0085, frac) * (0.65 + 0.35 * tipTaper);
 
       for (let j = 0; j <= SCARF_RADIAL_SEGS; j++) {
         const theta = (j / SCARF_RADIAL_SEGS) * Math.PI * 2;
@@ -1450,9 +1469,10 @@ export class StitchModel implements StitchAnimTarget {
         const idx = i * ringVerts + j;
         posAttr.setXYZ(idx, node.x + ox, node.y + oy, node.z + oz);
 
-        const nx = bx * cosT + nxAxis * sinT;
-        const ny = by * cosT + nyAxis * sinT;
-        const nz = bz * cosT + nzAxis * sinT;
+        // Smooth analytical elliptical-ribbon normal (zero sharp creases for fuzz shells!)
+        const nx = (bx * cosT) / Math.max(0.01, halfWidth) + (nxAxis * sinT) / Math.max(0.005, halfThick);
+        const ny = (by * cosT) / Math.max(0.01, halfWidth) + (nyAxis * sinT) / Math.max(0.005, halfThick);
+        const nz = (bz * cosT) / Math.max(0.01, halfWidth) + (nzAxis * sinT) / Math.max(0.005, halfThick);
         const nl = Math.hypot(nx, ny, nz) || 1;
         normAttr.setXYZ(idx, nx / nl, ny / nl, nz / nl);
       }
@@ -1461,45 +1481,90 @@ export class StitchModel implements StitchAnimTarget {
     posAttr.needsUpdate = true;
     normAttr.needsUpdate = true;
 
-    // Position 2 chunky tassels along the rolled tip edge
+    // Position 3 delicate thin fringe yarn threads at each tapered scarf tip
     const tip = chain.smooth[SCARF_MESH_SAMPLES - 1];
     const prevTip = chain.smooth[SCARF_MESH_SAMPLES - 2];
     _tmpTan.subVectors(tip, prevTip).normalize();
     _tmpSide.set(lastSideX, lastSideY, lastSideZ).normalize();
     _tmpNorm.crossVectors(_tmpSide, _tmpTan).normalize();
 
-    const tipRoll = (isUpper ? 1.15 : 0.95) + Math.sin(Math.PI * 1.7 - this.simTime * 2.3 + chain.phaseOffset) * 0.42;
+    const tipRoll =
+      (isUpper ? 1.05 : 0.88) +
+      Math.sin(Math.PI * 1.5 - this.simTime * 2.1 + chain.phaseOffset) * 0.34;
     const tipEdgeX = _tmpSide.x * Math.cos(tipRoll) + _tmpNorm.x * Math.sin(tipRoll);
     const tipEdgeY = _tmpSide.y * Math.cos(tipRoll) + _tmpNorm.y * Math.sin(tipRoll);
     const tipEdgeZ = _tmpSide.z * Math.cos(tipRoll) + _tmpNorm.z * Math.sin(tipRoll);
 
-    _tmpV2.copy(_tmpTan).add(new THREE.Vector3(0, -0.22, 0)).normalize();
+    _tmpV2.copy(_tmpTan).add(new THREE.Vector3(0, -0.18, 0)).normalize();
     _tmpQ.setFromUnitVectors(new THREE.Vector3(0, -1, 0), _tmpV2);
 
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 3; k++) {
       const tassel = this.scarfTassels[tasselOffset + k];
       if (!tassel) continue;
-      const sideSign = k === 0 ? -0.52 : 0.52;
-      const off = sideSign * chain.widthEnd * 0.65;
+      const u = k - 1; // -1, 0, +1
+      const off = u * chain.widthEnd * 0.28;
       tassel.position.set(tip.x + tipEdgeX * off, tip.y + tipEdgeY * off, tip.z + tipEdgeZ * off);
       tassel.quaternion.copy(_tmpQ);
-      tassel.rotateZ(Math.sin(this.simTime * 5.2 + (tasselOffset + k) * 1.4) * 0.14);
+      tassel.rotateZ(Math.sin(this.simTime * 5.0 + (tasselOffset + k) * 1.3) * 0.12 + u * 0.1);
     }
   }
 
-  private rebuildTrailMesh(): void {
+  private rebuildTrailMesh(terrain?: TerrainQuery | null): void {
+    // Evaluate smooth 48-sample Catmull-Rom spline from the 24 Verlet cord nodes (zero sharp kinks!)
+    const maxSeg = TRAIL_NODES - 1;
+    for (let s = 0; s < TRAIL_MESH_SAMPLES; s++) {
+      const f = (s / (TRAIL_MESH_SAMPLES - 1)) * maxSeg;
+      const i1 = Math.min(maxSeg - 1, Math.floor(f));
+      const t = f - i1;
+      const i0 = Math.max(0, i1 - 1);
+      const i2 = Math.min(maxSeg, i1 + 1);
+      const i3 = Math.min(maxSeg, i1 + 2);
+
+      const p0 = this.trailNodes[i0];
+      const p1 = this.trailNodes[i1];
+      const p2 = this.trailNodes[i2];
+      const p3 = this.trailNodes[i3];
+
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const out = this.trailSmooth[s];
+      out.x =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      out.y =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      out.z =
+        0.5 *
+        (2 * p1.z +
+          (-p0.z + p2.z) * t +
+          (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 +
+          (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3);
+
+      if (terrain) {
+        const minY = terrain.getHeightAt(out.x, out.z) + 0.04;
+        if (out.y < minY) out.y = minY;
+      }
+    }
+
     const posAttr = this.trailGeo.attributes.position as THREE.BufferAttribute;
     const normAttr = this.trailGeo.attributes.normal as THREE.BufferAttribute;
     const ringVerts = TRAIL_RADIAL_SEGS + 1;
 
-    for (let i = 0; i < TRAIL_NODES; i++) {
-      const node = this.trailNodes[i];
+    for (let i = 0; i < TRAIL_MESH_SAMPLES; i++) {
+      const node = this.trailSmooth[i];
       if (i === 0) {
-        _tmpTan.subVectors(this.trailNodes[1], node);
-      } else if (i === TRAIL_NODES - 1) {
-        _tmpTan.subVectors(node, this.trailNodes[i - 1]);
+        _tmpTan.subVectors(this.trailSmooth[1], node);
+      } else if (i === TRAIL_MESH_SAMPLES - 1) {
+        _tmpTan.subVectors(node, this.trailSmooth[i - 1]);
       } else {
-        _tmpTan.subVectors(this.trailNodes[i + 1], this.trailNodes[i - 1]);
+        _tmpTan.subVectors(this.trailSmooth[i + 1], this.trailSmooth[i - 1]);
       }
       if (_tmpTan.lengthSq() < 1e-7) _tmpTan.set(0, 0, -1);
       else _tmpTan.normalize();
@@ -1509,10 +1574,10 @@ export class StitchModel implements StitchAnimTarget {
       else _tmpSide.normalize();
       _tmpNorm.crossVectors(_tmpSide, _tmpTan).normalize();
 
-      const frac = i / (TRAIL_NODES - 1);
-      // Chunky twisted wool yarn cord (clearly visible foreground thread like the reference!)
-      const plyWave = 1.0 + Math.sin(i * 1.9) * 0.08;
-      const radius = THREE.MathUtils.lerp(0.036, 0.018, Math.pow(frac, 1.1)) * plyWave;
+      const frac = i / (TRAIL_MESH_SAMPLES - 1);
+      // Supple braided wool yarn lifeline tapering gracefully along the mossy hill
+      const plyWave = 1.0 + Math.sin(frac * Math.PI * 16.0) * 0.05;
+      const radius = THREE.MathUtils.lerp(0.032, 0.017, Math.pow(frac, 1.05)) * plyWave;
 
       for (let j = 0; j <= TRAIL_RADIAL_SEGS; j++) {
         const theta = (j / TRAIL_RADIAL_SEGS) * Math.PI * 2;

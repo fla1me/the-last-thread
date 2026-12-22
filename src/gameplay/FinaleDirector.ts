@@ -156,10 +156,10 @@ export class FinaleDirector {
     addWoolFuzzShells(this.ascendingRibbonMesh, {
       color: '#d42c22',
       rimColor: '#ffda7a',
-      length: 0.14,
+      length: 0.045,
       layers: 3,
       density: 1.0,
-      opacity: 0.8,
+      opacity: 0.65,
       colorChannel: 'always',
     });
     this.finaleGroup.add(this.ascendingRibbonMesh);
@@ -272,10 +272,10 @@ export class FinaleDirector {
     addWoolFuzzShells(this.epilogueYarnBall, {
       color: '#c4241e',
       rimColor: '#ffd47a',
-      length: 0.022,
-      layers: 3,
-      density: 1.1,
-      opacity: 0.78,
+      length: 0.011,
+      layers: 2,
+      density: 1.0,
+      opacity: 0.62,
       colorChannel: 'always',
     });
     for (let b = 0; b < 4; b++) {
@@ -319,27 +319,27 @@ export class FinaleDirector {
     this.finaleGroup.add(this.epilogueGroup);
     this.scene.add(this.finaleGroup);
 
-    // 4. Phase 3 sweeping cinematic flyover spline across all restored biomes
+    // 4. Phase 3 sweeping cinematic flyover spline across v3 misty gorge, spruce forest, coast waterfall, village & lacy Great Tree!
     this.flyoverPosCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-44, 28, 32),  // Sweep into blooming Emerald Forest
-      new THREE.Vector3(-68, 22, 24),  // Over Emerald Shrine & giant mushrooms
-      new THREE.Vector3(6, 26, 48),    // High glide across warming Valley/Village border
-      new THREE.Vector3(68, 24, 34),   // Sweep over sparkling Azure Coast lagoon
-      new THREE.Vector3(82, 22, 6),    // Close pass by cascading yarn waterfall
-      new THREE.Vector3(24, 19, 28),   // Warm glide into Amber Village
-      new THREE.Vector3(-12, 24, -28), // Dramatic ascent back toward Great Tree!
-      new THREE.Vector3(16, 46, -52),  // Grand heroic view of luminous 46m autumn Great Tree
+      new THREE.Vector3(-42, 26, 40),  // Sweep into lush instanced spruce Emerald Forest
+      new THREE.Vector3(-68, 22, 24),  // Over Emerald Shrine & giant knitted mushrooms
+      new THREE.Vector3(-6, 21, 92),   // Dramatic glide over the misty Valley Gorge, angled suspension bridge & waterfall!
+      new THREE.Vector3(64, 24, 36),   // Sweep over sparkling Azure Coast lagoon
+      new THREE.Vector3(82, 22, 8),    // Close pass by cascading Azure Coast twin waterfalls
+      new THREE.Vector3(24, 18, 26),   // Warm glide over upgraded Amber Village cottages & lanterns
+      new THREE.Vector3(-12, 26, -30), // Dramatic ascent over Unraveled Mountains toward Great Tree
+      new THREE.Vector3(18, 46, -46),  // Grand heroic sunset view of the lacy 1,650-tuft Great Tree & snowy alpine range!
     ]);
 
     this.flyoverLookCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-76, 13, 12),  // Emerald Forest sanctuary
       new THREE.Vector3(-82, 11, 16),  // Forest glade
-      new THREE.Vector3(44, 10, 22),   // Toward Azure Coast
-      new THREE.Vector3(96, 12, -2),   // Lagoon & Waterfall
-      new THREE.Vector3(106, 16, -14), // Cascading Waterfall cliff
+      new THREE.Vector3(-5, 9, 77),    // Valley Gorge sagging suspension bridge & waterfall
+      new THREE.Vector3(96, 12, -2),   // Lagoon & Waterfall amphitheater
+      new THREE.Vector3(106, 16, -14), // Cascading Coast Waterfall
       new THREE.Vector3(0, 10, 12),    // Amber Village square & waving villagers
-      new THREE.Vector3(0, 40, -102),  // Great Tree gnarled trunk
-      new THREE.Vector3(0, 54, -102),  // Great Tree radiant sunset crown
+      new THREE.Vector3(0, 40, -102),  // Great Tree gnarled oak trunk
+      new THREE.Vector3(0, 56, -102),  // Great Tree backlit lacy autumn crown
     ]);
   }
 
@@ -351,10 +351,10 @@ export class FinaleDirector {
     addWoolFuzzShells(torso, {
       color: '#c4241e',
       rimColor: '#ffd47a',
-      length: 0.02,
-      layers: 3,
-      density: 1.1,
-      opacity: 0.75,
+      length: 0.010,
+      layers: 2,
+      density: 1.0,
+      opacity: 0.6,
       colorChannel: 'always',
     });
     g.add(torso);
@@ -364,10 +364,10 @@ export class FinaleDirector {
     addWoolFuzzShells(head, {
       color: '#c4241e',
       rimColor: '#ffd47a',
-      length: 0.02,
-      layers: 3,
-      density: 1.1,
-      opacity: 0.78,
+      length: 0.010,
+      layers: 2,
+      density: 1.0,
+      opacity: 0.62,
       colorChannel: 'always',
     });
     g.add(head);
@@ -572,16 +572,16 @@ export class FinaleDirector {
         this.audio.playColorWave('red');
       }
 
-      // Heroic south-side pullback framing BOTH Stitch unraveling at the altar AND the full 46m Great Tree ascending spiral!
+      // Heroic south-side pullback framing BOTH Stitch unraveling at the altar AND the full 1,650-tuft lacy Great Tree!
       const pullT = easeInOutCubic(smoothstep(0.0, 6.6, phaseT));
-      const camX = THREE.MathUtils.lerp(5.2, 16.5, pullT);
-      const camY = altar.y + THREE.MathUtils.lerp(3.2, 19.5, pullT);
-      const camZ = altar.z + THREE.MathUtils.lerp(15.5, 36.0, pullT);
+      const camX = THREE.MathUtils.lerp(5.4, 18.0, pullT);
+      const camY = altar.y + THREE.MathUtils.lerp(3.2, 21.0, pullT);
+      const camZ = altar.z + THREE.MathUtils.lerp(16.0, 40.0, pullT);
       _camPos.set(camX, Math.max(camY, this.world.terrain.getHeightAt(camX, camZ) + 2.8), camZ);
 
       _camLook.set(
         THREE.MathUtils.lerp(_stitchPos.x, tree.x, 0.5 + pullT * 0.5),
-        THREE.MathUtils.lerp(_stitchPos.y + 3.4, tree.y + 27.0, pullT),
+        THREE.MathUtils.lerp(_stitchPos.y + 3.4, tree.y + 29.0, pullT),
         THREE.MathUtils.lerp(_stitchPos.z - 4.0, tree.z, pullT)
       );
 

@@ -11,11 +11,11 @@ const CINEMATIC_GRADE_SHADER = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uVignetteStrength: { value: 0.28 },
+    uVignetteStrength: { value: 0.24 },
     uWarmth: { value: 0.0 },
     uDofStrength: { value: 0.0 },
-    uDofFocusRadius: { value: 0.34 },
-    uDofFocusCenter: { value: new THREE.Vector2(0.54, 0.52) },
+    uDofFocusRadius: { value: 0.38 },
+    uDofFocusCenter: { value: new THREE.Vector2(0.56, 0.50) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -39,16 +39,15 @@ const CINEMATIC_GRADE_SHADER = {
       vec4 baseSample = texture2D(tDiffuse, vUv);
       vec3 col = baseSample.rgb;
 
-      // Miniature diorama / cutscene soft radial Depth-of-Field bokeh
+      // Subtle stop-motion miniature diorama / cutscene bokeh DoF
       if (uDofStrength > 0.005) {
         float aspect = uResolution.x / max(uResolution.y, 1.0);
-        vec2 delta = (vUv - uDofFocusCenter) * vec2(aspect * 0.72, 1.0);
+        vec2 delta = (vUv - uDofFocusCenter) * vec2(aspect * 0.68, 1.0);
         float dist = length(delta);
-        float blurMask = smoothstep(uDofFocusRadius, uDofFocusRadius + 0.44, dist) * uDofStrength;
+        float blurMask = smoothstep(uDofFocusRadius, uDofFocusRadius + 0.46, dist) * uDofStrength;
         if (blurMask > 0.005) {
-          vec2 texel = (1.0 / max(uResolution, vec2(1.0))) * (1.8 + blurMask * 6.5);
-          vec3 acc = col * 0.20;
-          // Ring 1 (8 taps)
+          vec2 texel = (1.0 / max(uResolution, vec2(1.0))) * (1.5 + blurMask * 5.2);
+          vec3 acc = col * 0.22;
           acc += texture2D(tDiffuse, vUv + vec2( texel.x,  0.0)).rgb * 0.085;
           acc += texture2D(tDiffuse, vUv + vec2(-texel.x,  0.0)).rgb * 0.085;
           acc += texture2D(tDiffuse, vUv + vec2( 0.0,  texel.y)).rgb * 0.085;
@@ -57,41 +56,41 @@ const CINEMATIC_GRADE_SHADER = {
           acc += texture2D(tDiffuse, vUv + vec2(-texel.x,  texel.y) * 0.707).rgb * 0.075;
           acc += texture2D(tDiffuse, vUv + vec2( texel.x, -texel.y) * 0.707).rgb * 0.075;
           acc += texture2D(tDiffuse, vUv + vec2(-texel.x, -texel.y) * 0.707).rgb * 0.075;
-          // Ring 2 (4 wider taps for creamy stop-motion bokeh)
-          vec2 t2 = texel * 1.85;
-          acc += texture2D(tDiffuse, vUv + vec2( t2.x,  t2.y) * 0.707).rgb * 0.04;
-          acc += texture2D(tDiffuse, vUv + vec2(-t2.x,  t2.y) * 0.707).rgb * 0.04;
-          acc += texture2D(tDiffuse, vUv + vec2( t2.x, -t2.y) * 0.707).rgb * 0.04;
-          acc += texture2D(tDiffuse, vUv + vec2(-t2.x, -t2.y) * 0.707).rgb * 0.04;
-          col = mix(col, acc, clamp(blurMask, 0.0, 0.90));
+          vec2 t2 = texel * 1.75;
+          acc += texture2D(tDiffuse, vUv + vec2( t2.x,  t2.y) * 0.707).rgb * 0.035;
+          acc += texture2D(tDiffuse, vUv + vec2(-t2.x,  t2.y) * 0.707).rgb * 0.035;
+          acc += texture2D(tDiffuse, vUv + vec2( t2.x, -t2.y) * 0.707).rgb * 0.035;
+          acc += texture2D(tDiffuse, vUv + vec2(-t2.x, -t2.y) * 0.707).rgb * 0.035;
+          col = mix(col, acc, clamp(blurMask, 0.0, 0.82));
         }
       }
 
       col = max(col, vec3(0.0));
 
-      // Golden-hour stop-motion split-toning: cool slate-teal shadows + warm apricot highlights
+      // Crisp cinema split-toning: cool periwinkle-teal shadows + clean golden-apricot highlights
+      // Zero muddy sepia wash!
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float shadowMask = 1.0 - smoothstep(0.05, 0.42, luma);
-      float highMask = smoothstep(0.45, 0.95, luma);
+      float shadowMask = 1.0 - smoothstep(0.04, 0.40, luma);
+      float highMask = smoothstep(0.48, 0.96, luma);
 
-      vec3 shadowTone = mix(vec3(0.95, 0.985, 1.04), vec3(0.92, 0.98, 1.05), uWarmth);
-      vec3 highlightTone = mix(vec3(1.04, 1.00, 0.94), vec3(1.07, 1.01, 0.92), uWarmth);
-      col *= mix(vec3(1.0), shadowTone, shadowMask * 0.55);
-      col *= mix(vec3(1.0), highlightTone, highMask * 0.60);
+      vec3 shadowTone = vec3(0.93, 0.975, 1.06);
+      vec3 highlightTone = mix(vec3(1.03, 1.005, 0.96), vec3(1.05, 1.01, 0.94), uWarmth);
+      col *= mix(vec3(1.0), shadowTone, shadowMask * 0.58);
+      col *= mix(vec3(1.0), highlightTone, highMask * 0.50);
 
-      // Gentle sculptural contrast S-curve for deep crochet crevices
+      // Gentle contrast clarity without crushing shadow color
       vec3 curved = col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0));
-      col = mix(col, curved, 0.16);
+      col = mix(col, curved, 0.12);
 
-      // Tasteful saturation boost (lush yarn warmth without neon clipping)
+      // Clean saturation polish
       float postLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float sat = mix(1.05, 1.13, uWarmth);
+      float sat = mix(1.06, 1.14, uWarmth);
       col = mix(vec3(postLuma), col, sat);
 
-      // Soft warm-charcoal diorama vignette
+      // Subtle atmospheric vignette
       vec2 vPos = vUv - 0.5;
-      float vig = 1.0 - dot(vPos, vPos) * (1.28 * uVignetteStrength);
-      col *= clamp(vig, 0.58, 1.0);
+      float vig = 1.0 - dot(vPos, vPos) * (1.18 * uVignetteStrength);
+      col *= clamp(vig, 0.64, 1.0);
 
       gl_FragColor = vec4(col, baseSample.a);
     }
@@ -118,7 +117,7 @@ export class Engine {
   private currentFps = 60;
   private targetDof = 0;
   private currentDof = 0;
-  private targetFocusCenter = new THREE.Vector2(0.54, 0.52);
+  private targetFocusCenter = new THREE.Vector2(0.56, 0.50);
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -132,7 +131,7 @@ export class Engine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -143,13 +142,13 @@ export class Engine {
 
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.12, 620);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.12, 680);
     this.camera.position.set(0, 14, 114);
 
-    // Rich golden-hour sunset PMREM environment (warm apricot sky + cool teal shadow bounce)
+    // Crisp cerulean-periwinkle + golden-apricot sunset PMREM environment (zero sepia mud!)
     this.buildGoldenHourEnvironment();
 
-    // Lighting & Sunset Sky
+    // Lighting, Volumetric Sunbeams & Sunset Sky
     this.lighting = new Lighting(this.scene);
 
     // Post-processing pipeline
@@ -162,9 +161,9 @@ export class Engine {
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.28, // golden sunset halation on sun, fuzz rim highlights, shrines, Great Tree crown
-      0.52,
-      0.90
+      0.24, // refined selective glow on sun disc, backlit Great Tree crown, shrines & windows
+      0.48,
+      0.92
     );
     this.composer.addPass(this.bloomPass);
 
@@ -183,52 +182,52 @@ export class Engine {
     pmrem.compileEquirectangularShader();
 
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#6f859d');
+    envScene.background = new THREE.Color('#5a79a8');
 
-    // Upper dusk-blue sky dome
-    const skyPanelMat = new THREE.MeshBasicMaterial({ color: '#6b88a8', side: THREE.BackSide });
+    // Crisp cerulean-periwinkle upper sunset sky dome
+    const skyPanelMat = new THREE.MeshBasicMaterial({ color: '#5c7fb5', side: THREE.BackSide });
     const skySphere = new THREE.Mesh(new THREE.SphereGeometry(22, 20, 14), skyPanelMat);
     envScene.add(skySphere);
 
-    // Warm apricot-gold horizon ring
-    const horizonMat = new THREE.MeshBasicMaterial({ color: '#f0b175', side: THREE.BackSide });
+    // Warm rose-apricot sunset horizon ring
+    const horizonMat = new THREE.MeshBasicMaterial({ color: '#f0b178', side: THREE.BackSide });
     const horizonBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(20, 20, 9, 24, 1, true),
+      new THREE.CylinderGeometry(20, 20, 8.5, 24, 1, true),
       horizonMat
     );
-    horizonBand.position.y = 1.5;
+    horizonBand.position.y = 1.2;
     envScene.add(horizonBand);
 
-    // Glowing low golden sun disc behind-right of the Great Tree (+X, low +Y, -Z)
+    // Radiant low golden sun disc aligned with (48, 66, -210)
     const sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(4.8, 24),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.35, 1.35) })
+      new THREE.CircleGeometry(4.4, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.55, 1.5) })
     );
-    sunDisc.position.set(5.8, 4.8, -16.5);
+    sunDisc.position.set(4.1, 5.6, -17.8);
     sunDisc.lookAt(0, 0, 0);
     envScene.add(sunDisc);
 
-    // Cool forest-slate ground bounce (keeps shadowed wool plush and painterly!)
+    // Deep cool evergreen-slate ground bounce (keeps shadow troughs cool and atmospheric!)
     const bounceFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(42, 42),
-      new THREE.MeshBasicMaterial({ color: '#455966' })
+      new THREE.MeshBasicMaterial({ color: '#2b3d47' })
     );
     bounceFloor.rotation.x = -Math.PI / 2;
     bounceFloor.position.y = -7;
     envScene.add(bounceFloor);
 
-    // Warm golden front-bounce panel so Stitch's glossy button eyes get a soft warm catchlight
+    // Subtle cool-sky front bounce panel so Stitch's glossy obsidian eyes catch clean speculars
     const frontBounce = new THREE.Mesh(
       new THREE.PlaneGeometry(14, 8),
-      new THREE.MeshBasicMaterial({ color: '#d8a67c' })
+      new THREE.MeshBasicMaterial({ color: '#c8d6eb' })
     );
-    frontBounce.position.set(4, 3, 14);
+    frontBounce.position.set(3, 4, 15);
     frontBounce.lookAt(0, 0, 0);
     envScene.add(frontBounce);
 
     this.envRenderTarget = pmrem.fromScene(envScene, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.44;
+    this.scene.environmentIntensity = 0.42;
 
     skySphere.geometry.dispose();
     skyPanelMat.dispose();
@@ -255,8 +254,8 @@ export class Engine {
     this.renderer.shadowMap.enabled = settings.shadowQuality !== 'off';
     this.lighting.applyShadowQuality(settings.shadowQuality, preset.shadowMapSize);
 
-    // Keep far plane >= 620 so 480m camera-centered sunset sky dome & distant alpine peaks never clip
-    this.camera.far = Math.max(preset.drawDistance, 620);
+    // Keep far plane >= 680 so 520m sunset sky dome & 360° distant alpine horizon never clip
+    this.camera.far = Math.max(preset.drawDistance, 680);
     this.camera.updateProjectionMatrix();
     this.lighting.setDrawDistance(preset.drawDistance);
 
@@ -264,7 +263,7 @@ export class Engine {
     this.handleResize();
   }
 
-  setCutsceneDof(strength: number, focusX = 0.54, focusY = 0.52): void {
+  setCutsceneDof(strength: number, focusX = 0.56, focusY = 0.50): void {
     this.targetDof = THREE.MathUtils.clamp(strength, 0, 1);
     this.targetFocusCenter.set(focusX, focusY);
   }

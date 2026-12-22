@@ -17,7 +17,11 @@ import { Engine } from './engine/Engine';
 import { SaveSystem } from './engine/SaveSystem';
 import { bakeTextileTextures } from './materials/TextileTextures';
 import { updateTextileUniforms } from './materials/TextileMaterials';
-import { syncYarnShaderFog, syncYarnShaderSun } from './materials/YarnShaders';
+import {
+  syncAtmosphericFogUniforms,
+  syncYarnShaderFog,
+  syncYarnShaderSun,
+} from './materials/YarnShaders';
 import { buildWorld, BuiltWorld } from './world/WorldBuilder';
 import { StitchModel } from './character/StitchModel';
 import { ThirdPersonCamera } from './character/ThirdPersonCamera';
@@ -204,12 +208,20 @@ class TheLastThreadApp {
         }
       );
 
-      // Sync shaders initially so the very first menu frame is warm and cohesive
+      // Sync sun, height-based valley mist & directional Mie aerial perspective initially
       syncYarnShaderSun(
         this.engine.lighting.getSunDirection(),
         this.engine.lighting.sunLight.color
       );
       syncYarnShaderFog(this.engine.lighting.fog);
+      syncAtmosphericFogUniforms({
+        fogColor: this.engine.lighting.getFogColor(),
+        sunFogColor: this.engine.lighting.getSunFogColor(),
+        mistColor: '#dde3ee',
+        mistHeight: this.engine.lighting.getMistHeight(),
+        mistDensity: 0.78,
+        aerialDensity: this.engine.lighting.fog.density,
+      });
       updateTextileUniforms(
         0.016,
         this.colorWaveState,
@@ -219,7 +231,7 @@ class TheLastThreadApp {
 
       // Scenic menu diorama camera framing Stitch on right third gazing across gorge toward Great Tree
       this.cameraCtrl.setMenuMode(true, sp.clone(), this.world.greatTreePosition.clone());
-      this.engine.setCutsceneDof(0.30, 0.58, 0.52);
+      this.engine.setCutsceneDof(0.24, 0.56, 0.50);
 
       this.pushLoadingHUD(1.0, 'Ready');
       await nextFrame();
@@ -387,7 +399,7 @@ class TheLastThreadApp {
     const sp = this.world.spawnPosition;
     this.player.teleport(sp.x, sp.y, sp.z, Math.PI);
     this.cameraCtrl.setMenuMode(true, sp.clone(), this.world.greatTreePosition.clone());
-    this.engine.setCutsceneDof(0.30, 0.58, 0.52);
+    this.engine.setCutsceneDof(0.24, 0.56, 0.50);
     this.ui.setHasSave(this.saveSystem.hasSave());
     this.mode = 'menu';
   }
@@ -553,6 +565,12 @@ class TheLastThreadApp {
       this.engine.lighting.sunLight.color
     );
     syncYarnShaderFog(this.engine.lighting.fog);
+    syncAtmosphericFogUniforms({
+      fogColor: this.engine.lighting.getFogColor(),
+      sunFogColor: this.engine.lighting.getSunFogColor(),
+      mistHeight: this.engine.lighting.getMistHeight(),
+      aerialDensity: this.engine.lighting.fog.density,
+    });
 
     if (!isPaused) {
       this.world.update(

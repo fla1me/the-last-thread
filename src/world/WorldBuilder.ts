@@ -17,13 +17,13 @@ import {
   buildCollectibleSkeinMesh,
   buildColorShrine,
   buildCrochetedFern,
-  buildCrochetedPineTree,
   buildCrochetLantern,
+  buildForegroundFramingBough,
   buildGrappleAnchorMesh,
   buildGrappleHookStand,
   buildGreatTreeOfThreads,
+  buildInstancedSpruceForest,
   buildKnittedCottage,
-  buildKnittedMountainCrag,
   buildKnittedMushroom,
   buildMossCushion,
   buildSkyElements,
@@ -43,6 +43,7 @@ import {
   type BloomFlowerHandle,
   type BuiltGreatTree,
   type ExcludeCircle,
+  type PinePlacement,
   type TextilePalette,
 } from './BiomeProps';
 
@@ -79,7 +80,7 @@ interface BridgeBuildSpec {
   start: THREE.Vector3;
   end: THREE.Vector3;
   width: number;
-  archLift: number; // Negative values create a realistic sagging suspension bridge!
+  archLift: number;
   plankCount: number;
   radius?: number;
   showGuideCables?: boolean;
@@ -134,7 +135,7 @@ function addSolidCollider(
   return col;
 }
 
-/** Builds a progressive 0->1 stitchable knitted rope-and-plank suspension bridge */
+/** Builds a progressive 0->1 stitchable sagging rope-and-plank suspension bridge */
 function createStitchableBridge(
   parent: THREE.Group,
   palette: TextilePalette,
@@ -151,17 +152,16 @@ function createStitchableBridge(
   const yaw = Math.atan2(flatDir.x, flatDir.z);
   const right = new THREE.Vector3(flatDir.z, 0, -flatDir.x).normalize();
 
-  // Sturdy knitted stone-wool abutments + wooden anchor posts seated deeply into both cliffs
   for (let endIdx = 0; endIdx < 2; endIdx++) {
     const endPt = endIdx === 0 ? spec.start : spec.end;
     const inward = endIdx === 0 ? 1 : -1;
 
     const abutment = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.width + 0.85, 2.4, 1.5),
+      new THREE.BoxGeometry(spec.width + 0.8, 2.6, 1.5),
       palette.cliffCable
     );
     abutment.position.copy(endPt).addScaledVector(flatDir, -inward * 0.45);
-    abutment.position.y -= 1.08;
+    abutment.position.y -= 1.18;
     abutment.rotation.y = yaw;
     abutment.receiveShadow = true;
     abutment.castShadow = true;
@@ -178,26 +178,26 @@ function createStitchableBridge(
 
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.28, 3.0, 10),
+        new THREE.CylinderGeometry(0.18, 0.24, 2.7, 10),
         palette.barkVillage
       );
-      post.position.copy(endPt).addScaledVector(right, side * (spec.width * 0.5 + 0.18));
-      post.position.y += 0.35;
+      post.position.copy(endPt).addScaledVector(right, side * (spec.width * 0.5 + 0.16));
+      post.position.y += 0.28;
       post.castShadow = true;
       post.receiveShadow = true;
       group.add(post);
 
       const capBtn = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.3, 0.3, 0.14, 14),
+        new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14),
         palette.goldButton
       );
       capBtn.position.copy(post.position);
-      capBtn.position.y += 1.52;
+      capBtn.position.y += 1.38;
       group.add(capBtn);
 
       if (!spec.showGuideCables) {
         const stubCurve = new THREE.CatmullRomCurve3([
-          post.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+          post.position.clone().add(new THREE.Vector3(0, 0.85, 0)),
           post.position
             .clone()
             .addScaledVector(flatDir, inward * 0.8)
@@ -208,7 +208,7 @@ function createStitchableBridge(
             .add(new THREE.Vector3(0, -0.3, 0)),
         ]);
         const stub = new THREE.Mesh(
-          new THREE.TubeGeometry(stubCurve, 8, 0.065, 6, false),
+          new THREE.TubeGeometry(stubCurve, 8, 0.06, 6, false),
           palette.bridgeRope
         );
         group.add(stub);
@@ -216,19 +216,19 @@ function createStitchableBridge(
     }
   }
 
-  // Optional always-visible sagging suspension guide cables & starter end planks (for iconic vista!)
+  // Graceful always-visible sagging suspension guide cables (iconic canyon silhouette on Menu!)
   if (spec.showGuideCables) {
     for (const side of [-1, 1]) {
       const guidePts: THREE.Vector3[] = [];
-      for (let k = 0; k <= 14; k++) {
-        const t = k / 14;
+      for (let k = 0; k <= 16; k++) {
+        const t = k / 16;
         const p = spec.start.clone().lerp(spec.end, t);
-        p.addScaledVector(right, side * (spec.width * 0.5 + 0.16));
-        p.y += 1.28 + Math.sin(t * Math.PI) * (spec.archLift * 1.05);
+        p.addScaledVector(right, side * (spec.width * 0.5 + 0.15));
+        p.y += 1.25 + Math.sin(t * Math.PI) * (spec.archLift * 1.08);
         guidePts.push(p);
       }
       const guideRope = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(guidePts), 28, 0.085, 8, false),
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(guidePts), 30, 0.08, 8, false),
         palette.bridgeRopeNatural
       );
       guideRope.castShadow = true;
@@ -236,10 +236,9 @@ function createStitchableBridge(
     }
   }
 
-  // Progressive planks & vertical rope balusters knitting in from 0 -> 1!
   const planks: THREE.Mesh[] = [];
   const balusters: THREE.Mesh[] = [];
-  const plankDepth = (length / spec.plankCount) * 0.84;
+  const plankDepth = (length / spec.plankCount) * 0.82;
   const anchorPoints: THREE.Vector3[] = [];
   const bridgeColliders: WorldCollider[] = [];
 
@@ -249,7 +248,7 @@ function createStitchableBridge(
     p.y += Math.sin(t * Math.PI) * spec.archLift;
 
     const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.width, 0.26, plankDepth),
+      new THREE.BoxGeometry(spec.width, 0.24, plankDepth),
       palette.bridgePlank
     );
     plank.position.copy(p);
@@ -257,7 +256,6 @@ function createStitchableBridge(
     plank.castShadow = true;
     plank.receiveShadow = true;
 
-    // Keep first & last end plank visible on guide-cable bridge so the gap reads unmistakably!
     const isStarter = Boolean(spec.showGuideCables && (i === 0 || i === spec.plankCount - 1));
     plank.userData.isStarter = isStarter;
     plank.scale.setScalar(isStarter ? 1 : 0.001);
@@ -266,10 +264,10 @@ function createStitchableBridge(
     planks.push(plank);
 
     if (i % 2 === 0) {
-      const railH = 1.24;
+      const railH = 1.22;
       for (const side of [-1, 1]) {
         const bal = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.055, 0.055, railH, 7),
+          new THREE.CylinderGeometry(0.048, 0.048, railH, 7),
           palette.bridgeRopeNatural
         );
         bal.position.copy(p).addScaledVector(right, side * (spec.width * 0.5 + 0.14));
@@ -287,20 +285,19 @@ function createStitchableBridge(
     }
   }
 
-  // Braided crimson handrails & under-deck suspension cables that knit in when restored
   const ropeMeshes: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
-    for (const hOff of [1.26, 0.62]) {
+    for (const hOff of [1.24, 0.62]) {
       const rPts: THREE.Vector3[] = [];
-      for (let k = 0; k <= 14; k++) {
-        const t = k / 14;
+      for (let k = 0; k <= 16; k++) {
+        const t = k / 16;
         const p = spec.start.clone().lerp(spec.end, t);
-        p.addScaledVector(right, side * (spec.width * 0.5 + 0.15));
+        p.addScaledVector(right, side * (spec.width * 0.5 + 0.14));
         p.y += hOff + Math.sin(t * Math.PI) * spec.archLift;
         rPts.push(p);
       }
       const rope = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 28, hOff > 1.0 ? 0.105 : 0.065, 8, false),
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 30, hOff > 1.0 ? 0.095 : 0.055, 8, false),
         hOff > 1.0 ? palette.bridgeRope : palette.whipStitch
       );
       rope.castShadow = true;
@@ -311,8 +308,7 @@ function createStitchableBridge(
     }
   }
 
-  // Segmented walkable deck colliders following exact bridge sag/arch curve
-  const colSegs = 6;
+  const colSegs = 7;
   for (let c = 0; c < colSegs; c++) {
     const t0 = c / colSegs;
     const t1 = (c + 1) / colSegs;
@@ -322,10 +318,10 @@ function createStitchableBridge(
     const pm = spec.start.clone().lerp(spec.end, tm);
     pm.y += Math.sin(tm * Math.PI) * spec.archLift;
 
-    const minX = Math.min(p0.x, p1.x) - spec.width * 0.55;
-    const maxX = Math.max(p0.x, p1.x) + spec.width * 0.55;
-    const minZ = Math.min(p0.z, p1.z) - spec.width * 0.55;
-    const maxZ = Math.max(p0.z, p1.z) + spec.width * 0.55;
+    const minX = Math.min(p0.x, p1.x) - spec.width * 0.58;
+    const maxX = Math.max(p0.x, p1.x) + spec.width * 0.58;
+    const minZ = Math.min(p0.z, p1.z) - spec.width * 0.58;
+    const maxZ = Math.max(p0.z, p1.z) + spec.width * 0.58;
 
     const box = new THREE.Box3(
       new THREE.Vector3(minX, pm.y - 0.55, minZ),
@@ -351,7 +347,7 @@ function createStitchableBridge(
     label: spec.label,
     biome: spec.biome,
     position: center,
-    radius: spec.radius ?? length * 0.5 + 5.2,
+    radius: spec.radius ?? length * 0.5 + 5.6,
     anchorPoints,
     restored: false,
     progress: 0,
@@ -668,7 +664,7 @@ function addClimbableCliffMat(
 }
 
 // ============================================================================
-// MAIN WORLD BUILDER (v2 Stop-Motion Crocheted Diorama!)
+// MAIN WORLD BUILDER (v3 Cinema-Grade Stop-Motion Crocheted World!)
 // ============================================================================
 
 export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary): BuiltWorld {
@@ -681,6 +677,10 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   const terrainMesh = terrain.buildMesh(palette.terrain);
   root.add(terrainMesh);
 
+  // Continuous sweeping 360° sculpted snow-capped Alpine Horizon Mountain Range (ZERO striped cones!)
+  const alpineRangeMesh = terrain.buildAlpineHorizonRing(palette.alpineRangeMat);
+  root.add(alpineRangeMesh);
+
   const colliders: WorldCollider[] = [];
   const stitchables: StitchableObject[] = [];
   const grapplePoints: GrapplePoint[] = [];
@@ -692,36 +692,36 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   const shrineSpools: Array<{ mesh: THREE.Group; baseY: number; phase: number }> = [];
   const flowers: BloomFlowerHandle[] = [];
   const floatingRafts: Array<{ mesh: THREE.Group; baseY: number; phase: number }> = [];
-  const hangingCliffRopes: Array<{ mesh: THREE.Mesh; phase: number }> = [];
   const waterfallFoamPuffs: THREE.Mesh[] = [];
   const mistRibbons: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; phase: number }> = [];
+  const cottageLights: THREE.PointLight[] = [];
 
   const H = (x: number, z: number) => terrain.getHeightAt(x, z);
 
-  // Key landmark coordinates (elevated Spawn Overlook -> Great Tree Summit!)
-  const spawnPosition = new THREE.Vector3(0, H(0, 98) + 0.15, 98);
+  // Elevated Spawn Overlook looking DOWN across the dramatic misty canyon, angled sagging bridge & waterfall toward the Great Tree!
+  const spawnPosition = new THREE.Vector3(0, H(0, 98.5) + 0.15, 98.5);
   const greatTreePosition = new THREE.Vector3(0, H(0, -102), -102);
   const finaleAltarPosition = new THREE.Vector3(0, H(0, -86), -86);
   const waterfallPosition = new THREE.Vector3(104, 13.0, -10);
 
-  excludeGrass.push({ x: 0, z: 98, r: 2.8 });
+  excludeGrass.push({ x: 0, z: 98.5, r: 1.5 });
   excludeGrass.push({ x: 0, z: -86, r: 6.0 });
-  excludeGrass.push({ x: 0, z: -102, r: 11.5 });
+  excludeGrass.push({ x: 0, z: -102, r: 12.0 });
 
   // ==========================================================================
-  // 1. WOVEN FABRIC TRAIL RUNNERS (subtle stitched paths leading North)
+  // 1. WOVEN FABRIC TRAIL RUNNERS (subtly guiding exploration beyond the gorge)
   // ==========================================================================
   root.add(
     buildWovenPathRunner(
       terrain,
       [
-        [0, 72],
-        [0, 63],
-        [-1.5, 48],
-        [0, 34],
+        [-5, 68],
+        [-1, 59],
+        [0, 44],
+        [0, 26],
         [0, 20],
       ],
-      2.6,
+      2.5,
       palette.pathRunner
     )
   );
@@ -739,19 +739,19 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   );
 
   // ==========================================================================
-  // 2. ICONIC GORGE WATERFALL, AZURE COAST WATERFALL, RIVERS & DRIFTING WOOL MIST
+  // 2. DRAMATIC GORGE WATERFALL, AZURE COAST WATERFALL, RIVERS & CANYON MIST
   // ==========================================================================
-  // A) Valley Gorge Waterfall tumbling right beside the left end of the suspension bridge!
+  // A) Sparkling Blue-White Gorge Waterfall plunging down the left cliff right beside the sagging bridge!
   const gorgeWaterfall = buildYarnWaterfall(
-    new THREE.Vector3(-15.5, 11.0, 82.8),
-    new THREE.Vector3(-10.5, WATER_LEVEL_VALLEY - 0.3, 80.6),
-    5.6,
+    new THREE.Vector3(-12.5, 11.4, 73.2),
+    new THREE.Vector3(-8.8, WATER_LEVEL_VALLEY - 0.35, 79.4),
+    5.4,
     palette.waterFallAlwaysMat
   );
   root.add(gorgeWaterfall);
   const gorgeSplash = buildWoolWaterfallSplash(
     palette,
-    new THREE.Vector3(-10.5, WATER_LEVEL_VALLEY + 0.1, 80.5),
+    new THREE.Vector3(-8.8, WATER_LEVEL_VALLEY + 0.15, 79.6),
     6.4
   );
   root.add(gorgeSplash.group);
@@ -780,7 +780,7 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   root.add(azureSplash.group);
   waterfallFoamPuffs.push(...azureSplash.puffs);
 
-  // C) Broad Azure Lagoon & Winding Valley Gorge Stream
+  // C) Broad Azure Lagoon & Winding Valley Gorge River
   const lagoonGeo = new THREE.PlaneGeometry(78, 86, 28, 28);
   lagoonGeo.rotateX(-Math.PI / 2);
   const lagoonUv = lagoonGeo.attributes.uv as THREE.BufferAttribute;
@@ -794,35 +794,35 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
 
   const streamPts: THREE.Vector3[] = [];
   const streamWidths: number[] = [];
-  for (let x = 68; x >= -66; x -= 6) {
+  for (let x = 68; x >= -68; x -= 6) {
     const z =
       x > 52
         ? THREE.MathUtils.lerp(50, terrain.getValleyStreamZ(x), (68 - x) / 16)
         : terrain.getValleyStreamZ(x);
     streamPts.push(new THREE.Vector3(x, WATER_LEVEL_VALLEY, z));
-    streamWidths.push(x > 46 ? 9.5 : 8.0);
+    streamWidths.push(x > 46 ? 9.5 : 8.8);
   }
   root.add(buildYarnStreamRibbon(streamPts, streamWidths, palette.waterRiverMat, 56));
 
-  // D) Dreamy Drifting Cotton-Wool Canyon & Alpine Valley Mist Ribbons!
+  // D) Luminous Drifting Cotton-Wool Canyon & Alpine Valley Mist Ribbons
   const mistSpecs: Array<[number, number, number, number, number, number]> = [
-    // Valley Canyon Gorge mist filling the chasm under the suspension bridge & waterfall!
-    [-10, 4.6, 80.5, 28, 16, 0.08],
-    [4, 5.4, 81.2, 32, 16, -0.05],
-    [-2, 7.1, 80.8, 26, 13, 0.04],
-    [18, 5.8, 82.0, 26, 15, -0.12],
-    [-26, 6.0, 79.5, 26, 15, 0.14],
-    // Midground foothills mist separating Valley/Village from Great Tree & snowy Alps!
-    [-24, 13.5, -18, 44, 24, 0.18],
-    [28, 13.8, -16, 46, 24, -0.15],
-    [0, 11.2, -42, 38, 18, 0.0], // Unraveled Mountain Chasm mist!
-    [-54, 6.2, 16, 20, 34, 0.08], // Emerald Forest ravine mist!
-    // Distant alpine valley mist cradling the Great Tree hill & snow-capped peaks!
-    [-46, 22.5, -108, 62, 30, 0.22],
-    [48, 23.0, -106, 64, 30, -0.22],
-    [76, 20.5, -62, 54, 28, -0.3],
-    [-78, 21.0, -58, 54, 28, 0.28],
-    [102, 5.2, -2, 22, 18, 0.4], // Azure Waterfall mist!
+    // Deep Canyon Gorge mist swirling beneath the sagging bridge & waterfall!
+    [-10, 4.4, 79.2, 30, 18, 0.12],
+    [2, 5.2, 79.5, 34, 18, -0.06],
+    [-4, 6.8, 78.6, 28, 15, 0.05],
+    [18, 5.6, 80.5, 28, 16, -0.14],
+    [-26, 5.8, 77.5, 28, 16, 0.16],
+    // Midground pine hills mist troughs separating village from Great Tree & alpine peaks!
+    [-26, 13.0, -18, 48, 26, 0.18],
+    [28, 13.4, -16, 48, 26, -0.15],
+    [0, 10.8, -42, 40, 20, 0.0],
+    [-54, 6.0, 16, 22, 36, 0.08],
+    // Distant alpine valley mist cradling the Great Tree hill & sweeping snowy horizon!
+    [-52, 22.5, -112, 74, 34, 0.2],
+    [54, 23.0, -110, 74, 34, -0.2],
+    [82, 20.5, -62, 60, 30, -0.3],
+    [-82, 21.0, -58, 60, 30, 0.28],
+    [102, 5.0, -2, 24, 18, 0.4],
   ];
   for (let i = 0; i < mistSpecs.length; i++) {
     const [mx, my, mz, mw, md, yaw] = mistSpecs[i];
@@ -857,56 +857,52 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 3. COLORLESS VALLEY OVERLOOK — ICONIC FOREGROUND DIORAMA + SAGGING BRIDGE + RED SHRINE
+  // 3. COLORLESS VALLEY — ICONIC OPENING OVERLOOK + SAGGING BRIDGE + RED SHRINE
   // ==========================================================================
-  // Rich foreground crocheted moss cushions (with 3D backlit golden wool fuzz!), ferns & daisies/marigolds!
+  // Silhouetted dark foreground pine framing the EXTREME LEFT edge (reference composition, never blocking menu!)
+  const fgFrame = buildForegroundFramingBough(
+    palette,
+    new THREE.Vector3(-12.2, H(-12.2, 95.0) - 0.3, 95.0)
+  );
+  root.add(fgFrame);
+
+  // Subtle low velvety moss mounds tucked cleanly along ridge edges (ZERO giant lump blocking bottom-center!)
   const fgRng = seededRand(1997);
   const fgMossCoords: Array<[number, number, number]> = [
-    [-4.8, 96.5, 1.55],
-    [4.4, 96.8, 1.65],
-    [-2.5, 93.4, 1.35],
-    [3.2, 93.8, 1.45],
-    [-7.2, 94.0, 1.8],
-    [7.0, 94.5, 1.75],
-    [-5.5, 100.5, 1.7],
-    [5.8, 100.2, 1.65],
-    [2.6, 102.2, 1.3],
-    [-4.8, 103.5, 1.45],
-    [-9.5, 97.5, 1.9],
-    [9.4, 97.2, 1.85],
-    [-6.2, 90.2, 1.45],
-    [6.4, 90.5, 1.55],
-    [10.2, 92.2, 1.7],
-    [-10.5, 91.5, 1.65],
+    [-4.8, 95.2, 1.05],
+    [3.8, 96.4, 1.1],
+    [5.8, 94.0, 1.2],
+    [-6.6, 93.4, 1.15],
+    [4.6, 100.6, 1.1],
+    [-5.8, 100.2, 1.15],
+    [7.8, 97.6, 1.25],
+    [-8.4, 97.2, 1.2],
   ];
   for (let i = 0; i < fgMossCoords.length; i++) {
     const [mx, mz, mr] = fgMossCoords[i];
-    const mc = buildMossCushion(palette, mr, 3000 + i * 17, i < 12, true);
-    mc.position.set(mx, H(mx, mz) - 0.08, mz);
+    const mc = buildMossCushion(palette, mr, 3000 + i * 17, true, true);
+    mc.position.set(mx, H(mx, mz) - 0.12, mz);
     mc.rotation.y = fgRng() * Math.PI * 2;
     root.add(mc);
   }
 
-  // Arching crocheted teal-sage ferns along foreground ridge & cliff edge
+  // Delicate small arching crocheted ferns tucked naturally around foreground rocks & ridge slope!
   const fgFernCoords: Array<[number, number, number]> = [
-    [-4.2, 95.2, 1.1],
-    [3.8, 95.6, 1.15],
-    [-6.0, 97.8, 1.25],
-    [6.2, 98.4, 1.2],
-    [2.6, 92.6, 1.0],
-    [-3.1, 92.2, 1.05],
-    [5.4, 93.2, 1.15],
-    [-5.8, 92.8, 1.15],
-    [8.0, 95.8, 1.3],
-    [-8.2, 96.0, 1.25],
-    [4.6, 101.2, 1.2],
-    [-4.4, 101.0, 1.15],
-    [7.8, 91.0, 1.1],
-    [-7.6, 90.8, 1.1],
-    [1.5, 90.8, 0.95],
-    [-1.8, 91.0, 0.95],
-    [11.0, 95.0, 1.35],
-    [-11.2, 95.4, 1.3],
+    [-2.8, 96.6, 0.45],
+    [2.1, 96.2, 0.48],
+    [3.1, 98.0, 0.52],
+    [-3.8, 97.8, 0.5],
+    [1.8, 94.6, 0.44],
+    [-2.4, 94.2, 0.46],
+    [4.4, 95.4, 0.52],
+    [-4.8, 94.8, 0.5],
+    [2.6, 100.2, 0.48],
+    [-3.0, 100.5, 0.46],
+    [5.6, 98.8, 0.54],
+    [-5.6, 98.4, 0.52],
+    [0.9, 99.8, 0.4],
+    [3.8, 93.2, 0.46],
+    [-4.2, 92.8, 0.48],
   ];
   for (let i = 0; i < fgFernCoords.length; i++) {
     const [fx, fz, sc] = fgFernCoords[i];
@@ -916,30 +912,40 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     root.add(fern);
   }
 
-  // Foreground chunky 3D knitted white daisies & golden marigolds blooming around Stitch!
+  // Delicate knee-high (0.18–0.30m) clusters of 7-petal knitted white daisies & golden marigolds!
   const fgFlowerCoords: Array<[number, number, 'daisy' | 'marigold']> = [
-    [-2.4, 96.2, 'daisy'],
-    [2.6, 96.4, 'marigold'],
-    [3.5, 97.6, 'daisy'],
-    [-3.6, 97.4, 'marigold'],
-    [4.8, 95.2, 'daisy'],
-    [-4.5, 94.6, 'daisy'],
-    [1.9, 94.2, 'marigold'],
-    [-1.8, 94.5, 'daisy'],
-    [5.6, 98.0, 'marigold'],
-    [-5.4, 98.8, 'daisy'],
-    [2.8, 99.6, 'daisy'],
-    [-2.6, 99.8, 'marigold'],
-    [6.6, 93.8, 'marigold'],
-    [-6.4, 93.5, 'daisy'],
-    [4.2, 92.2, 'daisy'],
-    [-4.0, 91.8, 'marigold'],
-    [7.6, 96.8, 'daisy'],
-    [-7.5, 96.5, 'marigold'],
-    [0.9, 100.8, 'daisy'],
-    [-1.2, 100.5, 'marigold'],
-    [8.6, 94.2, 'daisy'],
-    [-8.4, 94.0, 'marigold'],
+    [1.4, 98.8, 'daisy'],
+    [1.75, 98.4, 'marigold'],
+    [2.2, 97.5, 'daisy'],
+    [2.5, 97.9, 'marigold'],
+    [2.9, 96.9, 'daisy'],
+    [1.55, 96.3, 'marigold'],
+    [0.85, 97.2, 'daisy'],
+    [-1.4, 97.8, 'daisy'],
+    [-1.85, 97.4, 'marigold'],
+    [-2.5, 98.6, 'daisy'],
+    [-2.9, 98.1, 'marigold'],
+    [-0.95, 99.6, 'daisy'],
+    [1.9, 99.9, 'marigold'],
+    [2.3, 100.3, 'daisy'],
+    [3.4, 99.1, 'marigold'],
+    [3.7, 98.5, 'daisy'],
+    [-3.4, 96.5, 'daisy'],
+    [-3.8, 96.9, 'marigold'],
+    [4.1, 96.1, 'marigold'],
+    [4.4, 95.7, 'daisy'],
+    [-1.6, 95.4, 'daisy'],
+    [-2.1, 95.0, 'marigold'],
+    [1.2, 95.1, 'daisy'],
+    [1.6, 94.7, 'marigold'],
+    [3.2, 94.3, 'daisy'],
+    [-3.1, 94.0, 'marigold'],
+    [5.0, 97.3, 'daisy'],
+    [-4.9, 97.6, 'marigold'],
+    [0.4, 100.6, 'marigold'],
+    [-0.3, 100.9, 'daisy'],
+    [2.8, 93.4, 'marigold'],
+    [-2.6, 93.2, 'daisy'],
   ];
   for (let i = 0; i < fgFlowerCoords.length; i++) {
     const [fx, fz, kind] = fgFlowerCoords[i];
@@ -954,24 +960,25 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     flowers.push(handle);
   }
 
-  // Stitchable #1: Iconic Sagging Curved Rope-and-Plank Suspension Bridge across the Misty Gorge!
+  // Stitchable #1: Iconic Angled Long Sagging Suspension Bridge across the Misty Gorge!
+  // Angled from (5.2, 87.2) -> (-6.8, 70.2) so its full graceful sagging side-silhouette & ropes read cleanly from the Main Menu & Spawn!
   stitchables.push(
     createStitchableBridge(root, palette, colliders, {
       id: 'valley_bridge',
       label: 'Broken Valley Bridge',
       biome: 'valley',
-      start: new THREE.Vector3(0, H(0, 88.6) + 0.15, 88.6),
-      end: new THREE.Vector3(0, H(0, 73.4) + 0.15, 73.4),
-      width: 3.4,
-      archLift: -1.15, // Realistic graceful downward suspension sag!
-      plankCount: 15,
-      radius: 12.0,
+      start: new THREE.Vector3(5.2, H(5.2, 87.2) + 0.15, 87.2),
+      end: new THREE.Vector3(-6.8, H(-6.8, 70.2) + 0.15, 70.2),
+      width: 3.3,
+      archLift: -1.45,
+      plankCount: 18,
+      radius: 15.0,
       showGuideCables: true,
     })
   );
 
-  // Stitchable #2: Red Thread Awakening Shrine right beyond the canyon bridge!
-  const redPos = new THREE.Vector3(0, H(0, 63), 63);
+  // Stitchable #2: Red Thread Awakening Shrine on scenic knoll beyond the canyon bridge!
+  const redPos = new THREE.Vector3(-1, H(-1, 59), 59);
   const redShrine = buildColorShrine(palette, 'red', redPos);
   root.add(redShrine.group);
   excludeGrass.push({ x: redPos.x, z: redPos.z, r: 5.5 });
@@ -1000,12 +1007,12 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     onComplete: () => redShrine.onProgress(1),
   });
 
-  // Cozy Crochet Lanterns flanking the Red Shrine trail (away from the open canyon overlook!)
+  // Cozy Crochet Lanterns flanking the trail past the gorge
   for (const [lx, lz, rot] of [
-    [-4.6, 68, 0.15],
-    [4.6, 68, Math.PI - 0.15],
-    [-4.4, 54, 0.2],
-    [4.4, 54, Math.PI - 0.2],
+    [-5.6, 64, 0.15],
+    [3.8, 64, Math.PI - 0.15],
+    [-4.4, 48, 0.2],
+    [4.4, 48, Math.PI - 0.2],
   ] as Array<[number, number, number]>) {
     const l = buildCrochetLantern(palette, 3.6);
     l.position.set(lx, H(lx, lz), lz);
@@ -1014,14 +1021,13 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 4. EMERALD FOREST (West — Crocheted Pines, Mushrooms, Root Bridge, Green Shrine)
+  // 4. EMERALD FOREST (West)
   // ==========================================================================
   const forestArch = buildWelcomeArch(palette, 7.0, 5.6);
   forestArch.position.set(-34, H(-34, 15), 15);
   forestArch.rotation.y = Math.PI / 2;
   root.add(forestArch);
 
-  // Stitchable #3: Emerald Woven Root Bridge across mossy ravine
   stitchables.push(
     createStitchableBridge(root, palette, colliders, {
       id: 'forest_root_bridge',
@@ -1036,7 +1042,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     })
   );
 
-  // Stitchable #4: Knitted Giant Mushroom Stairs
   stitchables.push(
     createStitchableStairs(
       root,
@@ -1056,7 +1061,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     )
   );
 
-  // Stitchable #5: Green Thread Shrine
   const greenPos = new THREE.Vector3(-76, H(-76, 12), 12);
   const greenShrine = buildColorShrine(palette, 'green', greenPos);
   root.add(greenShrine.group);
@@ -1086,18 +1090,16 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     onComplete: () => greenShrine.onProgress(1),
   });
 
-  // Forest moss cushions & crocheted ferns around the Green Shrine glade!
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.3;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.3;
     const fx = -76 + Math.cos(a) * 8.5;
     const fz = 12 + Math.sin(a) * 8.5;
-    const fern = buildCrochetedFern(palette, 4100 + i * 19, 1.25, false);
+    const fern = buildCrochetedFern(palette, 4100 + i * 19, 0.65, false);
     fern.position.set(fx, H(fx, fz), fz);
     fern.rotation.y = a;
     root.add(fern);
   }
 
-  // Terraced Giant Knitted Platforming Mushrooms
   const mushroomSpecs: Array<[number, number, number, number, number]> = [
     [-68, 28, 2.1, 2.1, 0],
     [-73, 33, 3.0, 2.3, 1],
@@ -1123,7 +1125,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     );
   }
 
-  // Unravel Puzzle #1: Tangled Bramble-Yarn Barricade
   unravelPuzzles.push(
     createUnravelBarrier(root, palette, colliders, {
       id: 'unravel_forest_bramble',
@@ -1137,14 +1138,13 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   );
 
   // ==========================================================================
-  // 5. AZURE COAST (East — Suspension Bridge, Stepping Islands, Blue Shrine)
+  // 5. AZURE COAST (East)
   // ==========================================================================
   const coastArch = buildWelcomeArch(palette, 7.0, 5.6);
   coastArch.position.set(36, H(36, 18), 18);
   coastArch.rotation.y = Math.PI / 2;
   root.add(coastArch);
 
-  // Stitchable #6: Azure Broken Suspension Bridge
   stitchables.push(
     createStitchableBridge(root, palette, colliders, {
       id: 'coast_suspension_bridge',
@@ -1160,7 +1160,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     })
   );
 
-  // Stitchable #7: Blue Thread Shrine
   const bluePos = new THREE.Vector3(78, H(78, 18), 18);
   const blueShrine = buildColorShrine(palette, 'blue', bluePos);
   root.add(blueShrine.group);
@@ -1190,7 +1189,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     onComplete: () => blueShrine.onProgress(1),
   });
 
-  // Unravel Puzzle #2: Tangled Sea-Yarn Barrier
   unravelPuzzles.push(
     createUnravelBarrier(root, palette, colliders, {
       id: 'unravel_coast_driftwood',
@@ -1204,7 +1202,7 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   );
 
   // ==========================================================================
-  // 6. AMBER VILLAGE (Central — 6 Knitted Cottages, Yellow Shrine, 9 Villagers!)
+  // 6. AMBER VILLAGE (Central — Stop-Motion Miniature Cottages + Cozy Warm Glow!)
   // ==========================================================================
   const yellowPos = new THREE.Vector3(0, H(0, 12), 12);
   const yellowShrine = buildColorShrine(palette, 'yellow', yellowPos);
@@ -1261,6 +1259,14 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     root.add(built.group);
     smokePuffs.push(...built.smokePuffs);
     excludeGrass.push({ x: cs.x, z: cs.z, r: 5.4 });
+
+    // Cozy warm amber bounce light outside village square cottages (ramps up when Yellow returns!)
+    if (i < 3) {
+      const warmLight = new THREE.PointLight('#ffba59', 0.25, 18, 1.8);
+      warmLight.position.set(cs.x * 0.78, cy + 2.8, cs.z * 0.85);
+      root.add(warmLight);
+      cottageLights.push(warmLight);
+    }
 
     addSolidCollider(
       colliders,
@@ -1344,13 +1350,12 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 7. UNRAVELED MOUNTAINS & SNOW-CAPPED KNITTED ALPINE PEAKS!
+  // 7. UNRAVELED MOUNTAINS (Chasm Bridge, Summit Stairs, Flush Climb Mats, Unravel Wall)
   // ==========================================================================
   const mountainArch = buildWelcomeArch(palette, 8.0, 6.2);
   mountainArch.position.set(0, H(0, -18), -18);
   root.add(mountainArch);
 
-  // Stitchable #10: Mountain Chasm Sagging Suspension Bridge
   stitchables.push(
     createStitchableBridge(root, palette, colliders, {
       id: 'mountain_chasm_bridge',
@@ -1366,7 +1371,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     })
   );
 
-  // Stitchable #11: Mountain Summit Stairs
   stitchables.push(
     createStitchableStairs(root, palette, colliders, {
       id: 'mountain_summit_stairs',
@@ -1380,7 +1384,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     })
   );
 
-  // Unravel Puzzle #3: Highland Wool Wall
   unravelPuzzles.push(
     createUnravelBarrier(root, palette, colliders, {
       id: 'unravel_mountain_wall',
@@ -1393,46 +1396,12 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     })
   );
 
-  // Slope-hugging Climbable Knitted Cliff-Mats
   addClimbableCliffMat(root, terrain, palette, colliders, -21, -47, 3.6, 7.0);
   addClimbableCliffMat(root, terrain, palette, colliders, 21, -47, 3.6, 7.0);
   addClimbableCliffMat(root, terrain, palette, colliders, 16, -65, 3.8, 6.8);
 
-  // Sculpted Unraveled Mountain Crags + Dramatic Distant Snow-Capped Knitted Alpine Ranges!
-  const cragSpecs: Array<[number, number, number, number, boolean]> = [
-    // Closer rocky Unraveled Mountain peaks with draped yarn
-    [-36, -38, 8.6, 19.5, false],
-    [37, -38, 8.8, 20.5, false],
-    [-44, -64, 10.5, 25.5, false],
-    [45, -62, 10.2, 24.5, false],
-    [117, -21, 11.2, 25.0, false],
-    [98, -24, 8.8, 19.5, false],
-    // Distant Snow-Capped Knitted Alpine Skyline ringing the right & north horizon (reference!)
-    [82, -124, 24.0, 48.0, true],
-    [118, -108, 22.0, 44.0, true],
-    [116, -68, 20.0, 38.0, true],
-    [54, -138, 21.0, 40.0, true],
-    [-58, -134, 23.0, 44.0, true],
-    [-98, -118, 24.0, 47.0, true],
-    [-118, -76, 21.0, 39.0, true],
-    [-124, -22, 19.0, 35.0, true],
-  ];
-  for (let i = 0; i < cragSpecs.length; i++) {
-    const [cx, cz, rad, h, snow] = cragSpecs[i];
-    const cy = H(cx, cz);
-    // Sink crag base deeply into hillside while preserving majestic peak height!
-    const sink = snow ? 12.0 : 8.5;
-    const builtCrag = buildKnittedMountainCrag(palette, rad * 1.08, h + sink, 4400 + i * 31, snow);
-    builtCrag.group.position.set(cx, cy - sink, cz);
-    builtCrag.group.rotation.y = i * 0.95;
-    root.add(builtCrag.group);
-    for (let r = 0; r < builtCrag.hangingRopes.length; r++) {
-      hangingCliffRopes.push({ mesh: builtCrag.hangingRopes[r], phase: i * 1.4 + r * 0.9 });
-    }
-  }
-
   // ==========================================================================
-  // 8. COLOSSAL GNARLED GREAT TREE OF THREADS (Autumn-Gold/Crimson Reference Crown!)
+  // 8. COLOSSAL GREAT TREE OF THREADS (Gnarled Oak + 1,650 Lacy Foliage Tufts!)
   // ==========================================================================
   const greatTree = buildGreatTreeOfThreads(palette, greatTreePosition, finaleAltarPosition);
   root.add(greatTree.group);
@@ -1490,7 +1459,7 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 10. 12 HAND-PLACED COLLECTIBLE GOLDEN YARN SKEINS
+  // 10. 12 COLLECTIBLE GOLDEN YARN SKEINS
   // ==========================================================================
   const skeinSpecs: Array<[string, number, number, number, BiomeId]> = [
     ['skein_valley_overlook', 22, 1.35, 91, 'valley'],
@@ -1522,132 +1491,184 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 11. LAYERED CROCHETED EVERGREEN PINE FORESTS + AUTUMN-GOLD DECIDUOUS TREES
+  // 11. 185+ FULL-BODIED INSTANCED CROCHETED SPRUCE PINES + AUTUMN ACCENT TREES!
   // ==========================================================================
-  // Crocheted evergreen pines framing the foreground ridge, gorge cliffs, hills & forest!
-  const pineSpecs: Array<[number, number, number, number, boolean?]> = [
-    // Dramatic dark foreground pines framing the LEFT side of the opening canyon vista (reference!)
-    [-13.5, 92.5, 12.2, 0, true],
-    [-18.5, 86.5, 14.0, 0, true],
-    [-23.0, 96.5, 13.2, 0],
-    [-16.5, 102.0, 11.5, 0],
-    [-28.0, 88.0, 14.5, 1],
-    // Gorge north cliff & rolling pine hills visible across the suspension bridge!
-    [-14.0, 71.0, 10.8, 0],
-    [-19.5, 67.5, 11.6, 1],
-    [-26.0, 62.0, 12.8, 0],
-    [-16.0, 56.0, 10.4, 1],
-    [14.5, 72.0, 9.8, 1],
-    [22.0, 68.5, 11.2, 0],
-    [29.5, 64.0, 12.0, 2],
-    [18.0, 89.5, 10.5, 1],
-    [26.5, 86.0, 12.2, 0],
-    [34.0, 78.0, 11.6, 2],
-    // Midground hills framing Amber Village & Great Tree foothills
-    [-29.0, 42.0, 11.8, 0],
-    [-22.0, 38.0, 10.6, 1],
-    [28.0, 40.0, 11.2, 1],
-    [35.0, 48.0, 12.4, 2],
-    [-34.0, -24.0, 12.2, 0],
-    [34.0, -22.0, 11.8, 1],
-    [-26.0, -78.0, 12.6, 0],
-    [26.0, -76.0, 12.4, 1],
-    [-32.0, -96.0, 13.0, 2],
-    [32.0, -94.0, 12.8, 2],
-    // Emerald Forest dense crocheted evergreen pine cathedral!
-    [-46.0, 36.0, 13.5, 0],
-    [-58.0, 42.0, 15.0, 1],
-    [-74.0, 44.0, 14.8, 0],
-    [-96.0, 40.0, 14.0, 2],
-    [-106.0, 22.0, 15.5, 0],
-    [-104.0, 4.0, 14.5, 1],
-    [-94.0, -12.0, 13.8, 0],
-    [-76.0, -16.0, 13.0, 1],
-    [-54.0, -14.0, 12.8, 0],
-    [-44.0, 4.0, 11.8, 1],
-    [-64.0, 8.0, 13.2, 0],
-    [-86.0, 22.0, 14.2, 1],
-    [-70.0, 24.0, 12.4, 2],
-    [-88.0, 0.0, 13.6, 0],
-    // Azure Coast breezy spruce-teal pines
-    [45.0, 38.0, 10.6, 2],
-    [54.0, 48.0, 11.4, 1],
-    [76.0, 54.0, 11.0, 2],
-    [104.0, 42.0, 11.8, 1],
-    [114.0, 18.0, 12.2, 2],
-    [56.0, -4.0, 11.4, 0],
-    [78.0, -14.0, 12.0, 2],
+  const pinePlacements: PinePlacement[] = [];
+  const pineRng = seededRand(6123);
+
+  // A) Hand-composed vista-framing pines (left dark silhouette grove + gorge cliffs + rolling midground hills!)
+  const heroPines: Array<[number, number, number, 'dark' | 'mid' | 'teal']> = [
+    // Deep emerald-black left foreground grove framing the opening vista (reference!)
+    [-14.5, 91.5, 13.0, 'dark'],
+    [-18.8, 86.2, 14.5, 'dark'],
+    [-23.5, 95.5, 13.8, 'dark'],
+    [-16.8, 102.5, 12.2, 'dark'],
+    [-27.5, 88.0, 15.0, 'dark'],
+    [-21.0, 78.5, 12.8, 'dark'],
+    // North gorge rim pines beside waterfall & bridge (framing the canyon!)
+    [-16.5, 67.5, 11.2, 'dark'],
+    [-22.0, 64.0, 12.4, 'mid'],
+    [-28.0, 58.0, 13.2, 'dark'],
+    [-15.5, 53.5, 10.6, 'mid'],
+    [14.0, 73.0, 10.2, 'mid'],
+    [20.5, 69.5, 11.5, 'teal'],
+    [28.5, 65.0, 12.2, 'mid'],
+    [17.5, 91.0, 10.8, 'mid'],
+    [24.5, 87.5, 12.0, 'dark'],
+    [32.5, 80.0, 11.8, 'teal'],
+    // Midground rolling foothills framing Amber Village & Great Tree
+    [-29.5, 42.0, 11.8, 'mid'],
+    [-22.5, 38.0, 10.6, 'dark'],
+    [28.0, 40.0, 11.2, 'mid'],
+    [35.0, 48.0, 12.4, 'teal'],
+    [-34.0, -24.0, 12.2, 'dark'],
+    [34.0, -22.0, 11.8, 'mid'],
+    [-28.0, -78.0, 12.6, 'teal'],
+    [28.0, -76.0, 12.4, 'teal'],
+    [-34.0, -96.0, 13.0, 'teal'],
+    [34.0, -94.0, 12.8, 'teal'],
   ];
 
-  for (let i = 0; i < pineSpecs.length; i++) {
-    const [tx, tz, th, toneIdx, fuzz] = pineSpecs[i];
-    const ty = H(tx, tz);
-    const pine = buildCrochetedPineTree(palette, 900 + i * 29, th, toneIdx, Boolean(fuzz));
-    pine.position.set(tx, ty, tz);
-    pine.rotation.y = (i * 1.618) % (Math.PI * 2);
-    root.add(pine);
-    excludeGrass.push({ x: tx, z: tz, r: th * 0.14 });
+  const pineExcludes: ExcludeCircle[] = [
+    ...excludeGrass,
+    // Keep the direct opening vista corridor (Spawn -> Gorge Bridge -> Waterfall -> Red Shrine -> Great Tree) crystal-clear!
+    { x: 0, z: 96, r: 12.5 },
+    { x: 0, z: 79, r: 14.0 },
+    { x: -1, z: 59, r: 12.0 },
+    { x: 0, z: 14, r: 28.0 }, // Amber Village open square & cottages
+    { x: -76, z: 12, r: 11.0 },
+    { x: 78, z: 18, r: 12.0 },
+    { x: 0, z: -42, r: 15.0 },
+    { x: 0, z: -66, r: 15.0 },
+    { x: 0, z: -98, r: 24.0 },
+  ];
+
+  for (let i = 0; i < heroPines.length; i++) {
+    const [px, pz, ph, tone] = heroPines[i];
+    const py = H(px, pz);
+    pinePlacements.push({ x: px, y: py, z: pz, height: ph, seed: 900 + i * 29, tone });
+    excludeGrass.push({ x: px, z: pz, r: ph * 0.12 });
     addSolidCollider(
       colliders,
-      new THREE.Vector3(tx, ty + th * 0.25, tz),
-      new THREE.Vector3(th * 0.075, th * 0.28, th * 0.075),
+      new THREE.Vector3(px, py + ph * 0.25, pz),
+      new THREE.Vector3(ph * 0.065, ph * 0.28, ph * 0.065),
       { active: true, surface: 'wood' }
     );
   }
 
-  // Warm Autumn-Gold, Burnt-Orange & Crimson Knitted Deciduous Accent Trees (like reference foothills!)
-  const autumnTreeSpecs: Array<[number, number, number, THREE.Material, boolean?]> = [
-    [-27, 31, 9.2, palette.canopyGold, true],
-    [28, 30, 9.5, palette.canopyOrange, true],
-    [-29, -4, 9.8, palette.canopyCrimson],
-    [29, -3, 9.6, palette.canopyGold],
-    [-26, 17, 8.6, palette.canopyOrange],
-    [27, 16, 8.8, palette.canopyCrimson],
-    [-19, 48, 8.8, palette.canopyGold],
-    [19, 52, 9.0, palette.canopyOrange],
-    [-28, -22, 10.2, palette.canopyGold],
-    [28, -22, 10.0, palette.canopyOrange],
-    [-24, -112, 11.2, palette.canopyGold],
-    [24, -112, 11.4, palette.canopyOrange],
+  // B) Organically scattered dense rolling spruce forests across Emerald Forest, Coast, Hills & Horizon Foothills (165+ more pines!)
+  const forestZones: Array<[number, number, number, number, number, 'dark' | 'mid' | 'teal']> = [
+    [-72, 16, 44, 48, 56, 'dark'],    // Emerald Forest dense canopy
+    [-46, 72, 32, 26, 26, 'dark'],    // Southwest canyon pine ridge
+    [54, 72, 30, 26, 20, 'mid'],      // Southeast pine hills
+    [68, 42, 34, 24, 18, 'teal'],     // Azure Coast southern woods
+    [-72, -62, 42, 42, 28, 'teal'],   // Northwest misty alpine foothills
+    [72, -62, 42, 42, 28, 'teal'],    // Northeast misty alpine foothills
+  ];
+
+  let pineSeed = 2100;
+  for (const [cx, cz, rx, rz, targetCount, tone] of forestZones) {
+    let added = 0;
+    let tries = 0;
+    while (added < targetCount && tries < targetCount * 8) {
+      tries++;
+      const px = cx + (pineRng() * 2 - 1) * rx;
+      const pz = cz + (pineRng() * 2 - 1) * rz;
+      if (Math.abs(px) > 132 || Math.abs(pz) > 132) continue;
+      if (terrain.isWaterAt(px, pz) || terrain.getPathWeight(px, pz) > 0.24) continue;
+      const py = H(px, pz);
+      if (py < terrain.getWaterSurfaceY(px) + 1.1) continue;
+
+      let blocked = false;
+      for (let e = 0; e < pineExcludes.length; e++) {
+        const ex = pineExcludes[e];
+        if ((px - ex.x) ** 2 + (pz - ex.z) ** 2 < ex.r * ex.r) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      // Avoid cramming trunks right on top of each other
+      for (let p = 0; p < pinePlacements.length; p++) {
+        const other = pinePlacements[p];
+        if ((px - other.x) ** 2 + (pz - other.z) ** 2 < 24.0) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+
+      const ph = 9.2 + pineRng() * 6.2;
+      const chosenTone = pineRng() < 0.7 ? tone : tone === 'dark' ? 'mid' : 'teal';
+      pinePlacements.push({ x: px, y: py, z: pz, height: ph, seed: pineSeed++, tone: chosenTone });
+      if (added < 18) {
+        addSolidCollider(
+          colliders,
+          new THREE.Vector3(px, py + ph * 0.25, pz),
+          new THREE.Vector3(ph * 0.06, ph * 0.28, ph * 0.06),
+          { active: true, surface: 'wood' }
+        );
+      }
+      added++;
+    }
+  }
+
+  root.add(buildInstancedSpruceForest(palette, pinePlacements));
+
+  // Warm Lacy Autumn-Gold, Burnt-Orange & Crimson Deciduous Accent Trees dotting the hills!
+  const autumnTreeSpecs: Array<[number, number, number, string]> = [
+    [-27, 31, 9.0, '#e09826'],
+    [28, 30, 9.2, '#d45e20'],
+    [-29, -4, 9.5, '#bd3624'],
+    [29, -3, 9.4, '#e5a32a'],
+    [-26, 17, 8.6, '#d96e22'],
+    [27, 16, 8.8, '#c23a26'],
+    [-19, 48, 8.6, '#e29d28'],
+    [19, 52, 8.8, '#d45f20'],
+    [-28, -22, 9.8, '#e09624'],
+    [28, -22, 9.6, '#d45b20'],
+    [-24, -112, 10.5, '#e6a42b'],
+    [24, -112, 10.8, '#d96220'],
   ];
   for (let i = 0; i < autumnTreeSpecs.length; i++) {
-    const [tx, tz, th, cMat, fuzz] = autumnTreeSpecs[i];
+    const [tx, tz, th, tint] = autumnTreeSpecs[i];
     const ty = H(tx, tz);
-    const tree = buildWoolTree(palette, 1900 + i * 37, th, cMat, palette.barkVillage, Boolean(fuzz));
+    const tree = buildWoolTree(palette, 1900 + i * 37, th, tint, palette.barkVillage);
     tree.position.set(tx, ty, tz);
     tree.rotation.y = (i * 2.1) % (Math.PI * 2);
     root.add(tree);
-    excludeGrass.push({ x: tx, z: tz, r: th * 0.15 });
+    excludeGrass.push({ x: tx, z: tz, r: th * 0.14 });
     addSolidCollider(
       colliders,
       new THREE.Vector3(tx, ty + th * 0.28, tz),
-      new THREE.Vector3(th * 0.08, th * 0.3, th * 0.08),
+      new THREE.Vector3(th * 0.075, th * 0.3, th * 0.075),
       { active: true, surface: 'wood' }
     );
   }
 
-  // Cable-Knit Mossy Boulders (including iconic foreground ridge boulders!)
+  // Subtle Natural Mossy Stones & Boulders (compact on foreground ridge!)
   const rockSpecs: Array<[number, number, number, boolean]> = [
-    [4.6, 95.4, 0.95, true],
-    [-5.4, 95.8, 1.05, true],
-    [-10.5, 86.5, 2.0, true],
-    [10.8, 86.0, 1.85, true],
-    [-14.5, 74.0, 2.2, true],
-    [14.2, 72.5, 2.0, true],
-    [-42, 24, 2.2, true],
-    [-59, 10, 2.4, true],
-    [-82, 17, 1.9, true],
-    [54, 28, 2.1, true],
-    [66, 35, 1.8, true],
+    [3.5, 96.2, 0.55, false],
+    [-4.2, 95.8, 0.62, false],
+    [6.2, 93.2, 0.9, false],
+    [-10.5, 86.0, 1.8, true],
+    [11.2, 85.5, 1.75, true],
+    [-14.5, 73.0, 2.0, true],
+    [14.2, 72.0, 1.9, true],
+    [-42, 24, 2.1, true],
+    [-59, 10, 2.3, true],
+    [-82, 17, 1.8, false],
+    [54, 28, 2.0, false],
+    [66, 35, 1.8, false],
     [84, 12, 2.0, true],
-    [98, 6, 2.6, true],
-    [102, 26, 2.3, true],
-    [-12, -26, 2.2, true],
-    [13, -27, 2.4, true],
-    [-15, -52, 2.5, true],
-    [16, -54, 2.3, true],
-    [-18, -88, 2.4, true],
-    [18, -88, 2.2, true],
+    [98, 6, 2.4, true],
+    [102, 26, 2.2, false],
+    [-12, -26, 2.1, true],
+    [13, -27, 2.2, true],
+    [-15, -52, 2.3, true],
+    [16, -54, 2.2, true],
+    [-18, -88, 2.2, true],
+    [18, -88, 2.1, true],
   ];
   for (let i = 0; i < rockSpecs.length; i++) {
     const [rx, rz, rad, cable] = rockSpecs[i];
@@ -1655,26 +1676,26 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     const rock = buildWoundYarnRock(palette, rad, 1400 + i * 19, cable);
     rock.position.set(rx, ry, rz);
     root.add(rock);
-    excludeGrass.push({ x: rx, z: rz, r: rad * 1.1 });
+    excludeGrass.push({ x: rx, z: rz, r: rad * 1.05 });
     if (rad > 1.2) {
       addSolidCollider(
         colliders,
-        new THREE.Vector3(rx, ry + rad * 0.42, rz),
-        new THREE.Vector3(rad * 0.78, rad * 0.52, rad * 0.78),
+        new THREE.Vector3(rx, ry + rad * 0.4, rz),
+        new THREE.Vector3(rad * 0.78, rad * 0.5, rad * 0.78),
         { active: true, walkable: true, surface: 'wool' }
       );
     }
   }
 
-  // Additional blooming 3D knitted daisies, marigolds & wildflowers across all biomes!
+  // Delicate Wildflowers across all 6 biomes!
   const flowerRng = seededRand(7777);
   const flowerClusters: Array<[number, number, number, number]> = [
-    [0, 62, 16, 12],
-    [-76, 12, 26, 26],
-    [-58, 28, 18, 12],
-    [0, 14, 24, 14],
-    [62, 34, 16, 8],
-    [0, -96, 18, 10],
+    [-1, 59, 16, 16],
+    [-76, 12, 26, 28],
+    [-58, 28, 18, 14],
+    [0, 14, 24, 18],
+    [62, 34, 16, 10],
+    [0, -96, 18, 12],
   ];
   let flowerIdx = 0;
   for (const [cx, cz, rad, count] of flowerClusters) {
@@ -1692,13 +1713,13 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
   }
 
   // ==========================================================================
-  // 12. INSTANCED WOOLEN GRASS FIELD (20,000 plush 5-blade arched wool tufts!)
+  // 12. VELVETY FINE WOOLEN GRASS CARPET (24,000 fuller tapered moss tufts for 60+ FPS!)
   // ==========================================================================
-  const grassField = buildWoolGrassField(terrain, palette, excludeGrass, 20000);
+  const grassField = buildWoolGrassField(terrain, palette, excludeGrass, 24000);
   root.add(grassField.mesh);
 
   // ==========================================================================
-  // 13. GOLDEN-HOUR SUNSET SKY DOME, WOOL CLOUDS, SUN ORB, GOD RAYS & LINT
+  // 13. GOLDEN YARN SUN, VOLUMETRIC GOD RAYS & FLOATING LINT (ZERO CARTOON CLOUDS!)
   // ==========================================================================
   const sky = buildSkyElements(palette);
   root.add(sky.skyGroup);
@@ -1720,29 +1741,23 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     const densityMult = THREE.MathUtils.clamp(microfiberDensity, 0.3, 1.35);
     const targetGrass = Math.min(
       grassField.maxCount,
-      Math.max(500, Math.floor(grassField.maxCount * presetCfg.grassRatio * Math.min(1.0, densityMult)))
+      Math.max(1200, Math.floor(grassField.maxCount * presetCfg.grassRatio * Math.min(1.0, densityMult)))
     );
     if (targetGrass !== lastGrassTarget) {
       grassField.mesh.count = targetGrass;
       lastGrassTarget = targetGrass;
     }
 
-    // Drift fluffy wool clouds smoothly across the sunset sky
-    for (let i = 0; i < sky.clouds.length; i++) {
-      const c = sky.clouds[i];
-      c.mesh.position.x += c.speed * dt;
-      if (c.mesh.position.x > 180) c.mesh.position.x = -180;
-      c.mesh.position.y = c.baseY + Math.sin(elapsed * 0.45 + c.phase) * 0.85;
-    }
-
     // Gently drift cotton-wool canyon mist ribbons
     for (let i = 0; i < mistRibbons.length; i++) {
       const mr = mistRibbons[i];
-      mr.mesh.position.x = mr.baseX + Math.sin(elapsed * 0.16 + mr.phase) * 2.8;
-      mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.24 + mr.phase) * 0.35;
+      mr.mesh.position.x = mr.baseX + Math.sin(elapsed * 0.16 + mr.phase) * 3.0;
+      mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.22 + mr.phase) * 0.35;
     }
 
-    sky.sunOrb.rotation.y = elapsed * 0.04;
+    if (sky.sunOrb) {
+      sky.sunOrb.rotation.y = elapsed * 0.04;
+    }
 
     for (let i = 0; i < smokePuffs.length; i++) {
       const sp = smokePuffs[i];
@@ -1754,12 +1769,19 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
       sp.scale.setScalar(s);
     }
 
-    // Smoothly bloom flowers when Green wave reaches them (foreground daisies stay open!)
+    // Warm Amber Village cottage point-light bounce ramps smoothly when Yellow returns!
+    const yellowGlow = THREE.MathUtils.clamp(colorWaveState.radii.yellow / 45.0, 0, 1);
+    for (let i = 0; i < cottageLights.length; i++) {
+      const flicker = 0.94 + 0.06 * Math.sin(elapsed * 3.1 + i * 2.3);
+      cottageLights[i].intensity = (0.35 + yellowGlow * 2.4) * flicker;
+    }
+
+    // Smoothly bloom delicate flowers when Green wave reaches them
     const greenOrig = colorWaveState.origins.green;
     const greenRad = colorWaveState.radii.green;
     for (let i = 0; i < flowers.length; i++) {
       const f = flowers[i];
-      let bloomFactor = f.alwaysOpen ? 0.92 : 0;
+      let bloomFactor = f.alwaysOpen ? 0.95 : 0;
       if (greenRad > 0.2) {
         const dist = Math.hypot(f.worldPos.x - greenOrig.x, f.worldPos.z - greenOrig.z);
         bloomFactor = Math.max(
@@ -1767,7 +1789,7 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
           THREE.MathUtils.clamp((greenRad - dist + 4.0) / 8.0, 0, 1)
         );
       }
-      const targetScale = THREE.MathUtils.lerp(0.34, 1.15, bloomFactor) * f.baseScale;
+      const targetScale = THREE.MathUtils.lerp(0.34, 1.12, bloomFactor) * f.baseScale;
       const current = f.blossom.scale.x;
       f.blossom.scale.setScalar(current + (targetScale - current) * Math.min(1, dt * 4.5));
       f.group.rotation.z = Math.sin(elapsed * 1.4 + f.phase) * 0.055;
@@ -1800,11 +1822,6 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
     }
     greatTree.altarSocket.rotation.y = elapsed * 0.65;
 
-    for (let i = 0; i < hangingCliffRopes.length; i++) {
-      const hr = hangingCliffRopes[i];
-      hr.mesh.rotation.z = Math.sin(elapsed * 0.85 + hr.phase) * 0.08;
-    }
-
     const blueActive = colorWaveState.radii.blue > 12 ? 1.0 : 0.25;
     for (let i = 0; i < floatingRafts.length; i++) {
       const rf = floatingRafts[i];
@@ -1815,12 +1832,11 @@ export function buildWorld(scene: THREE.Scene, textures: TextileTextureLibrary):
       const fp = waterfallFoamPuffs[i];
       const ph = (fp.userData.phase as number) || 0;
       const by = (fp.userData.baseY as number) || 0.4;
-      fp.position.y = by + Math.sin(elapsed * 2.4 + ph) * 0.24 * Math.max(0.45, blueActive);
-      const sc = 0.92 + Math.sin(elapsed * 2.1 + ph * 1.3) * 0.13;
+      fp.position.y = by + Math.sin(elapsed * 2.4 + ph) * 0.22 * Math.max(0.45, blueActive);
+      const sc = 0.92 + Math.sin(elapsed * 2.1 + ph * 1.3) * 0.12;
       fp.scale.setScalar(sc);
     }
 
-    // Awaken Amber Village villagers when Yellow returns
     const yellowOrig = colorWaveState.origins.yellow;
     const yellowRad = colorWaveState.radii.yellow;
     for (let i = 0; i < villagers.length; i++) {
